@@ -1132,11 +1132,9 @@ def test_report_tables_shape_and_consistency(report_tables):
     assert final["Total_ET"] == pytest.approx(res["total"]["ET"], abs=1e-4)
 
 
-def test_write_report_to_tmp_path(report_tables, tmp_path):
+def test_report_data(report_tables):
     tables, _ = report_tables
-    path = tmp_path / "sub" / "voc.json"
-    voc_report.write_report(tables, str(path))
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = voc_report.report_data(tables)
     assert set(data["tables"]) == {"inputs", "component_breakdown", "vehicle_voc_and_pcu",
                                    "congestion_states_and_voc", "final_voc_per_km"}
     step2 = {r["Vehicle"]: r for r in data["tables"]["vehicle_voc_and_pcu"]["rows"]}
@@ -1334,9 +1332,9 @@ def test_daily_ruc_missing_key_raises():
 def test_road_user_costs_voc_part_end_to_end(tmp_path, monkeypatch):
     from examples.from_dict.Input import Input
     from examples.from_dict.wpi import wpi
-    monkeypatch.chdir(tmp_path)  # report=False must write nothing
+    monkeypatch.chdir(tmp_path)  # the road user cost never writes files
     ti = Input["traffic_and_road_data"]
-    res = calculate_road_user_costs(copy.deepcopy(ti), wpi, report=False)
+    res = calculate_road_user_costs(copy.deepcopy(ti), wpi)
     a = voc_core.main(copy.deepcopy(ti), wpi)
     voc = calculate_total_adjusted_costs(a, copy.deepcopy(ti))
     assert res["vehicle_operation_cost"]["total"]["ET"] == pytest.approx(voc["total"]["ET"], **APPROX)
@@ -1349,6 +1347,6 @@ def test_road_user_costs_voc_part_end_to_end(tmp_path, monkeypatch):
 
 def test_road_user_costs_zero_adt_gives_zero_voc():
     ti = traffic_input({})
-    res = calculate_road_user_costs(ti, WPI, report=False)
+    res = calculate_road_user_costs(ti, WPI)
     assert res["vehicle_operation_cost"]["total"] == {"IT": 0.0, "ET": 0.0}
     assert res["total_daily_ruc"] == 0.0

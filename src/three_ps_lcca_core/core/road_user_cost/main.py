@@ -4,17 +4,19 @@ from .value_of_time import main as value_of_time
 from .accident_cost import core as accident_cost
 from .total_carbon_emission import core as total_carbon_emission
 from .calculate_total_ruc_per_day import calculate_total_ruc_per_day
-from .vehicle_operation_cost.report import write_report as write_voc_report
-from .accident_cost.report import write_report as write_accident_report
-from .value_of_time.report import write_report as write_vot_report
-from .total_carbon_emission.report import write_report as write_carbon_report
+from .vehicle_operation_cost.report import report_data as voc_report
+from .accident_cost.report import report_data as accident_report
+from .value_of_time.report import report_data as vot_report
+from .total_carbon_emission.report import report_data as carbon_report
 
 
-def calculate_road_user_costs(traffic_input, wpi, report=True):
+def calculate_road_user_costs(traffic_input, wpi, reports=None):
     """
     Coordinator for Road User Cost (RUC).
     Optimized to return only the final, congestion-adjusted VOC.
+    If 'reports' is a dict, the report pages are added to it by name (e.g. "voc_calc_report").
     """
+    report = reports is not None
     # Get additional reroute distance in km
     additional_rerouting_distance_km = traffic_input["road_and_detour"]["additional_reroute_distance_km"]
 
@@ -48,7 +50,7 @@ def calculate_road_user_costs(traffic_input, wpi, report=True):
     ac_tables = {} if report else None  # accident report tables
     ac = accident_cost.accident_cost(traffic_input, wpi, ac_tables)
     if report:
-        write_accident_report(ac_tables)
+        reports["accident_calc_report"] = accident_report(ac_tables)
 
     # 2. Base VOC Calculation (Internal)
     # We need voc_raw to get the Rs/km per vehicle type based on road geometry
@@ -60,20 +62,20 @@ def calculate_road_user_costs(traffic_input, wpi, report=True):
     voc_final = congestion.calculate_total_adjusted_costs(
         voc_raw, traffic_input, voc_tables)
     if report:
-        write_voc_report(voc_tables)
+        reports["voc_calc_report"] = voc_report(voc_tables)
 
     # 4. Value of Time (VOT)
     vot_tables = {} if report else None  # VOT report tables
     vot = value_of_time.calculate_additional_time_cost(traffic_input, wpi, vot_tables)
     if report:
-        write_vot_report(vot_tables)
+        reports["vot_calc_report"] = vot_report(vot_tables)
 
     # 5. Total Carbon Emission
     carbon_tables = {} if report else None  # carbon emission report tables
     tce = total_carbon_emission.calculate_total_carbon_emission(
         traffic_input["vehicle_data"], additional_rerouting_distance_km, carbon_tables)
     if report:
-        write_carbon_report(carbon_tables)
+        reports["carbon_calc_report"] = carbon_report(carbon_tables)
 
     result = {
         "accident_cost": ac,

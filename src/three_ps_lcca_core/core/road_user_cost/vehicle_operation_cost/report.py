@@ -1,11 +1,8 @@
 """
 Tables for the VOC calculation (voc_per_km), laid out as report/template/voc_calc_report.json.
 Each VOC step adds its table to a shared 'tables' dict as {"_notes": ..., "rows": [...]};
-write_report() writes them to report/voc_calc_report.json.
+report_data() builds the report page (written to report/voc_calc_report.json in debug mode).
 """
-
-import json
-import os
 
 from ... import standard_keys as c
 
@@ -107,8 +104,8 @@ def vehicle_rows(base, summary, vehicle_info):
     return rows
 
 
-def write_report(tables, path=os.path.join("report", "voc_calc_report.json")):
-    """Write the VOC tables collected during the calculation to one report file."""
+def report_data(tables):
+    """The report page for the VOC tables collected during the calculation."""
     voc = {row["Vehicle"]: row for row in tables["vehicle_voc"]["rows"]}
     step2 = []
     for row in tables["pcu"]["rows"]:
@@ -121,7 +118,7 @@ def write_report(tables, path=os.path.join("report", "voc_calc_report.json")):
             "Time_IT": v.get("Time_IT"), "Time_ET": v.get("Time_ET"),
         })
 
-    data = {
+    return {
         "report_title": "VOC Calculation Report (voc_per_km)",
         "tables": {
             "inputs": tables["inputs"],
@@ -131,6 +128,3 @@ def write_report(tables, path=os.path.join("report", "voc_calc_report.json")):
             "final_voc_per_km": tables["final_voc_per_km"],
         },
     }
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4, ensure_ascii=False)

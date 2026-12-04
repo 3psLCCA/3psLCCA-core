@@ -1,11 +1,8 @@
 """
 Tables for stage cost v2 step 1 (timeline and SPWF), laid out as report/template/schedule_report.json.
 resolve_schedule() fills a 'tables' dict with {"_notes": ..., "rows": [...]} per table;
-write_report() writes them to report/schedule_report.json.
+report_data() builds the report page (written to report/schedule_report.json in debug mode).
 """
-
-import json
-import os
 
 NOTES = {
     "inputs": "Inputs that set when each activity happens and how it is discounted. Present worth factor of a year = r ^ year, with r = (1 + inflation rate) / (1 + discount rate). A cycle is construction, then use for the service life, then demolition; the next cycle starts when demolition ends, and the final demolition ends at the end of the analysis period.",
@@ -53,9 +50,6 @@ def timeline_row(year, pwf, activities, dropped):
             "Activities": activities, "Dropped": dropped}
 
 
-def write_report(tables, path=os.path.join("report", "schedule_report.json")):
-    """Write the timeline and SPWF tables to one report file."""
-    data = {"report_title": "Stage Cost Timeline and SPWF Report", "tables": tables}
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4, ensure_ascii=False)
+def report_data(tables):
+    """The report page for the timeline and SPWF tables."""
+    return {"report_title": "Stage Cost Timeline and SPWF Report", "tables": tables}

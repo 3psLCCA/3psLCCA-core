@@ -1,11 +1,8 @@
 """
 Tables for the accident cost calculation, laid out as report/template/accident_calc_report.json.
 accident_cost() fills a 'tables' dict with {"_notes": ..., "rows": [...]} per table;
-write_report() writes them to report/accident_calc_report.json.
+report_data() builds the report page (written to report/accident_calc_report.json in debug mode).
 """
-
-import json
-import os
 
 NOTES = {
     "inputs": "Exposure inputs for daily accident estimation. Total Daily Accidents = (Crash Rate × Work Zone Multiplier × Additional Reroute Distance) / 1,000,000. Base human injury costs and vehicle damage costs are taken from IRC SP 30:2019 Tables 8 & 9.",
@@ -60,9 +57,6 @@ def final_rows(total_daily_accidents, human, damage):
     }]
 
 
-def write_report(tables, path=os.path.join("report", "accident_calc_report.json")):
-    """Write the accident tables collected during the calculation to one report file."""
-    data = {"report_title": "Accident Cost Calculation Report", "tables": tables}
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4, ensure_ascii=False)
+def report_data(tables):
+    """The report page for the accident tables collected during the calculation."""
+    return {"report_title": "Accident Cost Calculation Report", "tables": tables}

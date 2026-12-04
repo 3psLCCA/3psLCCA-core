@@ -193,7 +193,7 @@ import json
 import os
 from pathlib import Path
 
-from three_ps_lcca_core.core.stage_cost_v2.report import write_report
+from three_ps_lcca_core.core.stage_cost_v2.report import report_data
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "report" / "template" / "schedule_report.json"
 INTERVALS = {"routine_inspection": 3, "periodic_maintenance": 3, "major_inspection": 6, "major_repair": 4,
@@ -243,10 +243,8 @@ def test_report_timeline_rows(tables):
          "Dropped": [a for a in DROPPED if y in DROPPED[a]]} for y in years]
 
 
-def test_write_report(tables, tmp_path):
-    path = tmp_path / "out" / "schedule_report.json"
-    write_report(tables, str(path))
-    data = json.loads(path.read_text(encoding="utf-8"))
+def test_report_data(tables):
+    data = report_data(tables)
     assert data["report_title"] == "Stage Cost Timeline and SPWF Report"
     assert data["tables"] == json.loads(json.dumps(tables))
 
@@ -260,13 +258,13 @@ def test_template_is_the_hand_case(tables):
 # ---------------------------------------------------------------------------
 # 6. Through the full analysis
 # ---------------------------------------------------------------------------
-def test_full_analysis_writes_schedule_report(tmp_path, monkeypatch):
+def test_full_analysis_returns_schedule_report(tmp_path, monkeypatch):
     from examples.from_dict.Input import Input
     from examples.from_dict.wpi import wpi
     from three_ps_lcca_core.core.main import run_full_lcc_analysis
     monkeypatch.chdir(tmp_path)
-    run_full_lcc_analysis(copy.deepcopy(Input), wpi, report=True)
-    data = json.loads((tmp_path / "report" / "schedule_report.json").read_text(encoding="utf-8"))
+    data = run_full_lcc_analysis(copy.deepcopy(Input), wpi, report=True)["report"]["schedule_report"]
+    assert os.listdir(tmp_path) == []  # files only in debug mode
     rows = {r["Activity"]: r for r in data["tables"]["activities"]["rows"]}
     expected = resolve_schedule(example_params())["activities"]
     for a, v in expected.items():
@@ -281,5 +279,5 @@ def test_full_analysis_no_report_writes_nothing(tmp_path, monkeypatch):
     from examples.from_dict.wpi import wpi
     from three_ps_lcca_core.core.main import run_full_lcc_analysis
     monkeypatch.chdir(tmp_path)
-    run_full_lcc_analysis(copy.deepcopy(Input), wpi, report=False)
+    assert "report" not in run_full_lcc_analysis(copy.deepcopy(Input), wpi, report=False)
     assert os.listdir(tmp_path) == []

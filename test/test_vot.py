@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from three_ps_lcca_core.core.road_user_cost.value_of_time.main import calculate_additional_time_cost
-from three_ps_lcca_core.core.road_user_cost.value_of_time.report import write_report
+from three_ps_lcca_core.core.road_user_cost.value_of_time.report import report_data
 from three_ps_lcca_core.core.road_user_cost.main import calculate_road_user_costs
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "report" / "template" / "vot_calc_report.json"
@@ -151,10 +151,8 @@ def test_report_final_row(case):
                    "Total_VOT_Rs_per_day": round(sum(cost.values()), 2)}
 
 
-def test_write_report(tables, tmp_path):
-    path = tmp_path / "out" / "vot_calc_report.json"
-    write_report(tables, str(path))
-    data = json.loads(path.read_text(encoding="utf-8"))
+def test_report_data(tables):
+    data = report_data(tables)
     assert data["report_title"] == "Value of Time (VOT) Calculation Report"
     assert data["tables"] == json.loads(json.dumps(tables))
 
@@ -179,11 +177,11 @@ def example():
     return copy.deepcopy(Input["traffic_and_road_data"]), wpi
 
 
-def test_road_user_cost_writes_vot_report(example, tmp_path, monkeypatch):
+def test_road_user_cost_returns_vot_report(example):
     ti, wpi = example
-    monkeypatch.chdir(tmp_path)
-    res = calculate_road_user_costs(copy.deepcopy(ti), wpi, report=True)
-    data = json.loads((tmp_path / "report" / "vot_calc_report.json").read_text(encoding="utf-8"))
+    reports = {}
+    res = calculate_road_user_costs(copy.deepcopy(ti), wpi, reports)
+    data = reports["vot_calc_report"]
     (row,) = data["tables"]["final_vot_per_day"]["rows"]
     vot = res["value_of_time"]
     assert vot == calculate_additional_time_cost(copy.deepcopy(ti), wpi)
@@ -192,10 +190,10 @@ def test_road_user_cost_writes_vot_report(example, tmp_path, monkeypatch):
     assert row["Additional_Hours"] == round(0.525 / 60, 6)
 
 
-def test_road_user_cost_no_report_writes_nothing(example, tmp_path, monkeypatch):
+def test_road_user_cost_writes_no_files(example, tmp_path, monkeypatch):
     ti, wpi = example
     monkeypatch.chdir(tmp_path)
-    calculate_road_user_costs(ti, wpi, report=False)
+    calculate_road_user_costs(ti, wpi)
     assert os.listdir(tmp_path) == []
 
 
@@ -203,4 +201,4 @@ def test_road_user_cost_zero_adt_gives_zero_vot(example):
     ti, wpi = example
     for v in ti["vehicle_data"].values():
         v["vehicles_per_day"] = 0
-    assert calculate_road_user_costs(ti, wpi, report=False)["value_of_time"]["total_Cost"] == 0
+    assert calculate_road_user_costs(ti, wpi)["value_of_time"]["total_Cost"] == 0

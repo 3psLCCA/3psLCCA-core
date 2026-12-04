@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from three_ps_lcca_core.core.road_user_cost.total_carbon_emission.core import calculate_total_carbon_emission
-from three_ps_lcca_core.core.road_user_cost.total_carbon_emission.report import write_report
+from three_ps_lcca_core.core.road_user_cost.total_carbon_emission.report import report_data
 from three_ps_lcca_core.core.road_user_cost.main import calculate_road_user_costs
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "report" / "template" / "carbon_calc_report.json"
@@ -113,10 +113,8 @@ def test_report_final_row(case):
                    "Total_Emission_kgCO2e_per_day": round(sum(expected(distance).values()), 4)}
 
 
-def test_write_report(tables, tmp_path):
-    path = tmp_path / "out" / "carbon_calc_report.json"
-    write_report(tables, str(path))
-    data = json.loads(path.read_text(encoding="utf-8"))
+def test_report_data(tables):
+    data = report_data(tables)
     assert data["report_title"] == "Vehicle Carbon Emission Calculation Report"
     assert data["tables"] == json.loads(json.dumps(tables))
 
@@ -143,11 +141,11 @@ def example():
     return copy.deepcopy(Input["traffic_and_road_data"]), wpi
 
 
-def test_road_user_cost_writes_carbon_report(example, tmp_path, monkeypatch):
+def test_road_user_cost_returns_carbon_report(example):
     ti, wpi = example
-    monkeypatch.chdir(tmp_path)
-    res = calculate_road_user_costs(copy.deepcopy(ti), wpi, report=True)
-    data = json.loads((tmp_path / "report" / "carbon_calc_report.json").read_text(encoding="utf-8"))
+    reports = {}
+    res = calculate_road_user_costs(copy.deepcopy(ti), wpi, reports)
+    data = reports["carbon_calc_report"]
     (row,) = data["tables"]["final_emission_per_day"]["rows"]
     tce = res["total_carbon_emission"]
     distance = ti["road_and_detour"]["additional_reroute_distance_km"]
@@ -156,14 +154,13 @@ def test_road_user_cost_writes_carbon_report(example, tmp_path, monkeypatch):
     assert row["Total_Emission_kgCO2e_per_day"] == round(tce["total_emission_kgCO2e"], 4)
     assert row["Total_ADT"] == sum(v["vehicles_per_day"] for v in ti["vehicle_data"].values())
     assert row["Distance_km"] == distance
-    assert sorted(os.listdir(tmp_path / "report")) == ["accident_calc_report.json", "carbon_calc_report.json",
-                                                       "voc_calc_report.json", "vot_calc_report.json"]
+    assert sorted(reports) == ["accident_calc_report", "carbon_calc_report", "voc_calc_report", "vot_calc_report"]
 
 
-def test_road_user_cost_no_report_writes_nothing(example, tmp_path, monkeypatch):
+def test_road_user_cost_writes_no_files(example, tmp_path, monkeypatch):
     ti, wpi = example
     monkeypatch.chdir(tmp_path)
-    calculate_road_user_costs(ti, wpi, report=False)
+    calculate_road_user_costs(ti, wpi)
     assert os.listdir(tmp_path) == []
 
 
@@ -171,6 +168,6 @@ def test_road_user_cost_zero_adt_gives_zero_emission(example):
     ti, wpi = example
     for v in ti["vehicle_data"].values():
         v["vehicles_per_day"] = 0
-    tce = calculate_road_user_costs(ti, wpi, report=False)["total_carbon_emission"]
+    tce = calculate_road_user_costs(ti, wpi)["total_carbon_emission"]
     assert tce["total_emission_kgCO2e"] == 0
     assert tce["distance_per_day_km"] == ti["road_and_detour"]["additional_reroute_distance_km"]

@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from three_ps_lcca_core.core.road_user_cost.accident_cost.core import accident_cost
-from three_ps_lcca_core.core.road_user_cost.accident_cost.report import write_report
+from three_ps_lcca_core.core.road_user_cost.accident_cost.report import report_data
 from three_ps_lcca_core.core.road_user_cost.main import calculate_road_user_costs
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "report" / "template" / "accident_calc_report.json"
@@ -195,10 +195,8 @@ def test_report_final_row(case):
                    "Total_Accident_Cost_INR_per_day": round(sum(human.values()) + sum(damage.values()), 2)}
 
 
-def test_write_report(tables, tmp_path):
-    path = tmp_path / "out" / "accident_calc_report.json"
-    write_report(tables, str(path))
-    data = json.loads(path.read_text(encoding="utf-8"))
+def test_report_data(tables):
+    data = report_data(tables)
     assert data["report_title"] == "Accident Cost Calculation Report"
     assert data["tables"] == json.loads(json.dumps(tables))
 
@@ -228,11 +226,11 @@ def example():
     return copy.deepcopy(Input["traffic_and_road_data"]), wpi
 
 
-def test_road_user_cost_writes_accident_report(example, tmp_path, monkeypatch):
+def test_road_user_cost_returns_accident_report(example):
     ti, wpi = example
-    monkeypatch.chdir(tmp_path)
-    res = calculate_road_user_costs(copy.deepcopy(ti), wpi, report=True)
-    data = json.loads((tmp_path / "report" / "accident_calc_report.json").read_text(encoding="utf-8"))
+    reports = {}
+    res = calculate_road_user_costs(copy.deepcopy(ti), wpi, reports)
+    data = reports["accident_calc_report"]
     (row,) = data["tables"]["final_accident_cost_per_day"]["rows"]
     ac = res["accident_cost"]
     assert ac == accident_cost(copy.deepcopy(ti), wpi)
@@ -243,10 +241,10 @@ def test_road_user_cost_writes_accident_report(example, tmp_path, monkeypatch):
     assert ac["calculated_total_daily_accidents"] == round(3385.23 * 0.175 / 1e6, 8)
 
 
-def test_road_user_cost_no_report_writes_nothing(example, tmp_path, monkeypatch):
+def test_road_user_cost_writes_no_files(example, tmp_path, monkeypatch):
     ti, wpi = example
     monkeypatch.chdir(tmp_path)
-    calculate_road_user_costs(ti, wpi, report=False)
+    calculate_road_user_costs(ti, wpi)
     assert os.listdir(tmp_path) == []
 
 
@@ -254,7 +252,7 @@ def test_road_user_cost_zero_adt_gives_zero_accident_cost(example):
     ti, wpi = example
     for v in ti["vehicle_data"].values():
         v["vehicles_per_day"] = 0
-    ac = calculate_road_user_costs(ti, wpi, report=False)["accident_cost"]
+    ac = calculate_road_user_costs(ti, wpi)["accident_cost"]
     assert ac["total_accident_cost_INR_per_day"] == 0
     assert ac["human_cost_INR_per_day"] == 0
     assert ac["vehicle_damage_cost_INR_per_day"] == 0

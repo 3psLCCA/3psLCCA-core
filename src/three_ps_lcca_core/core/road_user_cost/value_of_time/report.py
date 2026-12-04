@@ -1,11 +1,8 @@
 """
 Tables for the value of time calculation, laid out as report/template/vot_calc_report.json.
 calculate_additional_time_cost() fills a 'tables' dict with {"_notes": ..., "rows": [...]} per table;
-write_report() writes them to report/vot_calc_report.json.
+report_data() builds the report page (written to report/vot_calc_report.json in debug mode).
 """
-
-import json
-import os
 
 NOTES = {
     "inputs": "Route lane class and additional travel time caused by the detour. Additional travel time in minutes is divided by 60 to obtain Additional Hours. Base hourly travel time values and average vehicle occupancies are taken from IRC SP 30:2019 Tables 6 & 7.",
@@ -46,9 +43,6 @@ def final_rows(total_adt, hours, total):
              "Total_VOT_Rs_per_day": round(total, COST_DP)}]
 
 
-def write_report(tables, path=os.path.join("report", "vot_calc_report.json")):
-    """Write the value of time tables collected during the calculation to one report file."""
-    data = {"report_title": "Value of Time (VOT) Calculation Report", "tables": tables}
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4, ensure_ascii=False)
+def report_data(tables):
+    """The report page for the value of time tables collected during the calculation."""
+    return {"report_title": "Value of Time (VOT) Calculation Report", "tables": tables}
