@@ -7,6 +7,7 @@ from .calculate_total_ruc_per_day import calculate_total_ruc_per_day
 from ..utils.dump_to_file import dump_to_file
 from .vehicle_operation_cost.report import write_report as write_voc_report
 from .accident_cost.report import write_report as write_accident_report
+from .value_of_time.report import write_report as write_vot_report
 
 
 def calculate_road_user_costs(traffic_input, wpi, debug=False, report=True):
@@ -68,8 +69,10 @@ def calculate_road_user_costs(traffic_input, wpi, debug=False, report=True):
         write_voc_report(voc_tables)
 
     # 4. Value of Time (VOT)
-    vot = value_of_time.calculate_additional_time_cost(
-        traffic_input, wpi, debug)
+    vot_tables = {} if report else None  # VOT report tables
+    vot = value_of_time.calculate_additional_time_cost(traffic_input, wpi, vot_tables)
+    if report:
+        write_vot_report(vot_tables)
 
     # 5. Total Carbon Emission
     tce = total_carbon_emission.calculate_total_carbon_emission(
