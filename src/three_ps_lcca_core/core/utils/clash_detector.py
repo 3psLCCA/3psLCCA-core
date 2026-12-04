@@ -10,25 +10,28 @@ Three rules decide what cannot happen at the same time (the BLOCKS matrix):
     1. Demolition and construction block every other activity, and each other
        (construction cannot start before demolition is over). Construction also
        blocks construction: a new one cannot start before the last one is over.
-    2. Major repair blocks periodic maintenance (minor repair).
+    2. Major repair blocks periodic maintenance (routine maintenance), and a major
+       repair cannot start while another is still running.
     3. Major inspection blocks routine inspection.
 
 Everything else can happen together. A blocked activity is dropped; the blocking
 one goes ahead.
 
-"At the same time" means the time spans overlap. An activity spans
-[year, year + duration], except demolition, recorded at the year it ends:
-[year - duration, year]. Activities with no duration are instants.
-One activity ending as another starts is a sequence, not a clash (e.g. the
-rebuild starting when demolition ends); an instant at either end of a span
-does clash (e.g. an inspection on the day construction ends).
+"At the same time" means the time spans overlap, using half-open spans
+[year, year + duration), the usual convention for clash checks: an activity holds its
+start but not its end, so one ending as another starts is a sequence (e.g. the rebuild
+starting when demolition ends). Activities with no duration by nature (inspections,
+routine maintenance) are points: a point at t clashes with [s, e) when s <= t < e, and
+with another point at the same t. An activity entered with 0 duration takes no time.
 """
 
 from bisect import bisect_right
 
 from ...constants import DAYS_IN_YEAR
 
-YEAR_DECIMALS = 9
+# Span edges are compared at 6 decimals (~30 s): years arrive rounded to 9, and adding a
+# duration to a rounded year can land 1e-9 past the next activity's start
+SPAN_DECIMALS = 6
 
 # Timeline component -> activity
 ACTIVITY_OF = {
@@ -61,7 +64,7 @@ ACTIVITY_OF = {
     "replacement_costs_for_expansion_joints": "expansion_joint_replacement",
     "vehicular_emission_costs_for_replacement_of_expansion_joints": "expansion_joint_replacement",
     "road_user_costs_for_replacement_of_expansion_joints": "expansion_joint_replacement",
-    # Periodic maintenance (minor repair)
+    # Periodic maintenance (routine maintenance)
     "periodic_maintenance": "periodic_maintenance",
     "periodic_carbon_costs": "periodic_maintenance",
     # Inspections
@@ -87,17 +90,13 @@ BLOCKS = [
     # DEM CON  MR  MI  BR  EJ  PM  RI
     [  0,  1,  1,  1,  1,  1,  1,  1],  # DEM
     [  1,  1,  1,  1,  1,  1,  1,  1],  # CON
-    [  0,  0,  0,  0,  0,  0,  1,  0],  # MR
+    [  0,  0,  1,  0,  0,  0,  1,  0],  # MR
     [  0,  0,  0,  0,  0,  0,  0,  1],  # MI
     [  0,  0,  0,  0,  0,  0,  0,  0],  # BR
     [  0,  0,  0,  0,  0,  0,  0,  0],  # EJ
     [  0,  0,  0,  0,  0,  0,  0,  0],  # PM
     [  0,  0,  0,  0,  0,  0,  0,  0],  # RI
 ]
-
-# Recorded at the year they end (the rest at the year they start)
-ENDS_AT_EVENT_YEAR = {"demolition"}
-
 
 def durations_from_inputs(stage_params):
     """Activity -> duration in years, from the stage parameters. Inspections and maintenance have none."""
@@ -117,9 +116,15 @@ def durations_from_inputs(stage_params):
 
 
 def _overlaps(a, b):
-    """Spans share time. Touching ends count only when one of them is an instant."""
-    start, end = max(a[0], b[0]), min(a[1], b[1])
-    return start < end or (start == end and (a[0] == a[1] or b[0] == b[1]))
+    """Spans (start, end, is_point) share time: half-open [start, end), a point is a single time."""
+    (s1, e1, p1), (s2, e2, p2) = a, b
+    if p1 and p2:
+        return s1 == s2
+    if p1:
+        return s2 <= s1 < e2
+    if p2:
+        return s1 <= s2 < e1
+    return s1 < e2 and s2 < e1
 
 
 def _blocked(span, kept_lists):
@@ -136,17 +141,17 @@ def _blocked(span, kept_lists):
 def dropped_events(events, durations=None):
     """
     Indexes of the events that are dropped. events: list of (year, activity), activity
-    from ACTIVITIES. durations: activity -> years (missing = instant).
+    from ACTIVITIES. durations: activity -> years (missing = a point in time).
     """
     durations = durations or {}
 
-    # Each event with its time span
+    # Each event with its time span (start, end, is_point)
     spans = []
     for n, (year, activity) in enumerate(events):
         y = float(year)
         d = durations.get(activity, 0)
-        span = (y - d, y) if activity in ENDS_AT_EVENT_YEAR else (y, y + d)
-        spans.append((y, activity, tuple(round(t, YEAR_DECIMALS) for t in span), n))
+        span = (round(y, SPAN_DECIMALS), round(y + d, SPAN_DECIMALS), activity not in durations)
+        spans.append((y, activity, span, n))
 
     # In BLOCKS row order; an event is dropped if a kept event that blocks it overlaps it
     i = ACTIVITIES.index
@@ -159,7 +164,7 @@ def dropped_events(events, durations=None):
     for year, activity, span, n in spans:
         if _blocked(span, (kept[a] for a in blockers[activity])):
             dropped.add(n)
-        else:
+        elif span[2] or span[0] < span[1]:  # an activity with 0 duration takes no time: blocks nothing
             starts, kept_spans, max_end = kept[activity]
             starts.append(span[0])
             kept_spans.append(span)
@@ -174,7 +179,7 @@ def mark_clashes(timeline, durations=None):
         "clash_detected": True if any of that year's components is dropped,
         "clashing_components": the components dropped (blocked by another activity),
         "recommended_components": the components that go ahead.
-    The input is not changed. durations: activity -> years (missing = instant).
+    The input is not changed. durations: activity -> years (missing = a point in time).
     """
     # One event per (year, activity)
     events = sorted({(float(year), ACTIVITY_OF[item])

@@ -5,9 +5,9 @@ report_data() builds the report page (written to report/schedule_report.json in 
 """
 
 NOTES = {
-    "inputs": "Inputs that set when each activity happens and how it is discounted. Present worth factor of a year = r ^ year, with r = (1 + inflation rate) / (1 + discount rate). A cycle is construction, then use for the service life, then demolition; the next cycle starts when demolition ends, and the final demolition ends at the end of the analysis period.",
-    "activities": "How often each activity happens; the years are in the timeline table. Use-stage activities repeat every interval within each service life and stop where the final demolition starts. Reconstruction (demolition, then rebuild) happens at the end of each service life if the rebuild is finished before the final demolition starts. Dropped events are blocked by another activity at the same time: demolition and construction block everything, major repair blocks periodic maintenance, major inspection blocks routine inspection. SPWF = sum of r ^ year over the years kept (the PWF column of the timeline). Closure Days = days the bridge is closed to traffic per event (months x 365.2425 / 12, or days as entered); road user cost and vehicular emissions apply only to activities with closure days, as daily road user cost x closure days x SPWF. Inspections and periodic maintenance do not close the bridge.",
-    "timeline": "Every year with an activity, the present worth factor of that year (r ^ year), the activities that go ahead and the activities dropped because of a clash.",
+    "inputs": "Inputs that set when each activity happens and how it is discounted. Present worth factor of a year = r ^ year, with r = (1 + inflation rate) / (1 + discount rate). A cycle is construction, then use for the service life, then demolition; the next cycle starts when demolition ends, and the final demolition ends at the end of the analysis period. Every activity is placed and discounted at the year it starts: a demolition at the end of the service life, the rebuild when that demolition ends, the final demolition one demolition duration before the end of the analysis period.",
+    "activities": "How often each activity happens; the years are in the timeline table. Use-stage activities repeat every interval within each service life and stop where the final demolition starts. Reconstruction (demolition, then rebuild) happens at the end of each service life if the rebuild is finished by the time the final demolition starts. Dropped events are blocked by another activity at the same time: demolition and construction block everything, major repair blocks periodic maintenance and other major repairs, major inspection blocks routine inspection. SPWF = sum of r ^ year over the years kept (the PWF column of the timeline). Closure Days = days the bridge is closed to traffic per event (months x 365.2425 / 12, or days as entered); road user cost and vehicular emissions apply only to activities with closure days, as daily road user cost x closure days x SPWF. Inspections and periodic maintenance do not close the bridge.",
+    "timeline": "Every year with an activity, the present worth factor of that year (r ^ year), the activities that go ahead, the days each of them takes (in the same order; 0 = done within the day, no closure) and the activities dropped because of a clash.",
 }
 
 YEAR_DP = 4
@@ -38,16 +38,21 @@ def inputs_rows(general, demolition_months, r):
     ]
 
 
+def _days(d):
+    """Days rounded for display; None (no duration) stays None."""
+    return None if d is None else round(d, DAYS_DP)
+
+
 def activity_row(activity, interval, closure_days, events, dropped, spwf):
     return {
-        "Activity": activity, "Interval_Years": interval, "Closure_Days": round(closure_days, DAYS_DP),
+        "Activity": activity, "Interval_Years": interval, "Closure_Days": _days(closure_days),
         "Events": events, "Dropped_Events": dropped, "SPWF": round(spwf, FACTOR_DP),
     }
 
 
-def timeline_row(year, pwf, activities, dropped):
-    return {"Year": round(year, YEAR_DP), "PWF": round(pwf, FACTOR_DP),
-            "Activities": activities, "Dropped": dropped}
+def timeline_row(year, pwf, activities, duration_days, dropped):
+    return {"Year": round(year, YEAR_DP), "PWF": round(pwf, FACTOR_DP), "Activities": activities,
+            "Duration_Days": [_days(d) for d in duration_days], "Dropped": dropped}
 
 
 def report_data(tables):

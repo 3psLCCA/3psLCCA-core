@@ -46,7 +46,7 @@ def stage_costs(stage_params, construction_costs, resolved=None, tables=None):
 
     def price(activity, cost, carbon_kg=0):
         a = activities[activity]
-        out = activity_costs(cost, carbon_kg, a["closure_days"], a["spwf"],
+        out = activity_costs(cost, carbon_kg, a["closure_days"] or 0, a["spwf"],
                              carbon_cost_per_kg, daily_ruc, daily_emission_kg)
         activity_rows.append(activity_row(activity, cost, carbon_kg, a["closure_days"], a["spwf"], out))
         return out
@@ -55,7 +55,7 @@ def stage_costs(stage_params, construction_costs, resolved=None, tables=None):
         return activities[activity]["spwf"]
 
     construction = price("initial_construction", initial["cost"], initial["emissions_in_kgCO2e"])
-    rebuild_demolition = price("reconstruction_demolition", demolition["cost_per_demolition"],
+    rebuild_demolition = price("demolition", demolition["cost_per_demolition"],
                                demolition["kgCO2e_per_demolition"])
     rebuild = price("reconstruction", initial["cost"], initial["emissions_in_kgCO2e"])
     final_demolition = price("final_demolition", demolition["cost_per_demolition"], demolition["kgCO2e_per_demolition"])
@@ -107,7 +107,7 @@ def stage_costs(stage_params, construction_costs, resolved=None, tables=None):
             "economic": {
                 "total_demolition_and_disposal_costs": rebuild_demolition["cost"],
                 "cost_of_reconstruction_after_demolition": rebuild["cost"],
-                "total_scrap_value": scrap * spwf("reconstruction_demolition"),
+                "total_scrap_value": scrap * spwf("demolition"),
                 "time_cost_of_loan": loan * spwf("reconstruction"),
             },
             "environmental": {
@@ -147,8 +147,8 @@ def stage_costs(stage_params, construction_costs, resolved=None, tables=None):
             loan_scrap_row("initial_stage", "time_cost_of_loan", "initial_construction", loan,
                            spwf("initial_construction")),
             loan_scrap_row("reconstruction", "time_cost_of_loan", "reconstruction", loan, spwf("reconstruction")),
-            loan_scrap_row("reconstruction", "total_scrap_value", "reconstruction_demolition", scrap,
-                           spwf("reconstruction_demolition")),
+            loan_scrap_row("reconstruction", "total_scrap_value", "demolition", scrap,
+                           spwf("demolition")),
             loan_scrap_row("end_of_life", "total_scrap_value", "final_demolition", scrap, spwf("final_demolition")),
         ])
         tables["stages"] = table("stages", stage_rows(results))

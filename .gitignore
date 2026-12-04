@@ -80,3 +80,6 @@ coverage.xml
 **/debug
 # Generated reports
 **/report/
+
+# Example output
+src/examples/from_dict/output.txt

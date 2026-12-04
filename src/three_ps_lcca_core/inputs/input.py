@@ -61,8 +61,8 @@ class GeneralParameters:
         if self.social_cost_of_carbon_per_tco2e < 0:
             raise ValueError("social_cost_of_carbon_per_tco2e must be >= 0")
 
-        if self.construction_period_months <= 0:
-            raise ValueError("construction_period_months must be > 0")
+        if self.construction_period_months < 0:
+            raise ValueError("construction_period_months must be >= 0")
 
         if self.working_days_per_month <= 0:
             raise ValueError("working_days_per_month must be > 0")
@@ -320,9 +320,7 @@ class DemolitionDisposal:
 
     def __post_init__(self):
         check_numbers(self)
-        check_not_negative(self, "cost_per_demolition", "kgCO2e_per_demolition")
-        if self.duration_in_months <= 0:
-            raise ValueError("duration_in_months must be > 0")
+        check_not_negative(self, "cost_per_demolition", "kgCO2e_per_demolition", "duration_in_months")
 
 
 @dataclass(frozen=True)

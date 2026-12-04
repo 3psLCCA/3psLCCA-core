@@ -52,6 +52,27 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
                     f"{MAX_OCCURRENCES} occurrences. Use a longer interval or a shorter analysis period."
                 )
 
+    # The bridge has to be built and demolished within the analysis period
+    construction_months = gp.get("construction_period_months")
+    demolition_months = (input.get("maintenance_and_stage_parameters", {}).get("end_of_life_stage_costs", {})
+                         .get("demolition_and_disposal", {}).get("duration_in_months"))
+    if (None not in (analysis_period, construction_months, demolition_months)
+            and construction_months + demolition_months > analysis_period * 12):
+        report["errors"].append(
+            f"construction period ({construction_months} months) + demolition duration ({demolition_months} months) "
+            f"is longer than the analysis period ({analysis_period} years)."
+        )
+
+    # A repair cannot start while the previous one is still running: the overlapping one is dropped
+    repair = use.get("major", {}).get("repair", {})
+    if (repair.get("interval_in_years") is not None
+            and repair.get("duration_in_months", 0) > repair["interval_in_years"] * 12):
+        report["warnings"].append(
+            f"stage_costs -> major -> repair: duration ({repair['duration_in_months']} months) is longer than "
+            f"the interval ({repair['interval_in_years']} years), so repairs that start while the previous one is running "
+            f"are dropped."
+        )
+
     for name, interval in intervals.items():
         if interval is not None and service_life is not None and interval >= service_life:
             report["warnings"].append(

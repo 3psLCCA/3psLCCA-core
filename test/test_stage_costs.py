@@ -2,8 +2,8 @@
 
 Hand case = the schedule hand case (test_schedule.py) with inflation = discount = 0, so r = 1 and
 SPWF = number of events kept:
-    initial 1, reconstruction demolition 2, reconstruction 2, final demolition 1,
-    routine inspection 5, periodic maintenance 5, major inspection 2, major repair 4, bearings 2, joints 0.
+    initial 1, demolition 2, reconstruction 2, final demolition 1,
+    routine inspection 5, periodic maintenance 7 (10 and 22 sit on the open end of a repair), major inspection 2, major repair 4, bearings 2, joints 0.
 Closure days: construction, demolition and the 12-month repair 365.2425; bearings and joints 1.
 Prices: social cost of carbon 2000 / t = 2 per kg; daily road user cost 5; daily emissions 4 kg.
 Loan per construction = 1000 x 10% x 1 year x 0.5 = 50.
@@ -58,10 +58,10 @@ EXPECTED = {
         "social": {"initial_road_user_cost": 5 * D},
     },
     "use_stage": {
-        "economic": {"routine_inspection_costs": 10 * 5, "periodic_maintenance": 30 * 5,
+        "economic": {"routine_inspection_costs": 10 * 5, "periodic_maintenance": 30 * 7,
                      "major_inspection_costs": 50 * 2, "major_repair_cost": 400 * 4,
                      "replacement_costs_for_bearings": 60 * 2, "replacement_costs_for_expansion_joints": 0},
-        "environmental": {"periodic_carbon_costs": 3 * 2 * 5,
+        "environmental": {"periodic_carbon_costs": 3 * 2 * 7,
                           "major_repair_material_carbon_emission_costs": 40 * 2 * 4,
                           "major_repair_vehicular_emission_costs": 4 * D * 2 * 4,
                           "vehicular_emission_costs_for_replacement_of_bearings": 4 * 1 * 2 * 2,
@@ -133,11 +133,12 @@ def test_full_analysis_returns_stage_costs_and_cash_flow():
     v2 = stage_costs(sp, cc, resolved)
     assert {s: res[s] for s in v2} == v2
 
-    # Keys with no dropped events keep the values the v1 engine gave on this example
-    assert res["initial_stage"]["social"]["initial_road_user_cost"] == pytest.approx(72589032.24, abs=0.01)
-    assert res["use_stage"]["social"]["major_repair_road_user_costs"] == pytest.approx(4919018.98, abs=0.01)
-    assert res["reconstruction"]["social"]["ruc_reconstruction"] == pytest.approx(16417024.92, abs=0.01)
-    assert res["end_of_life"]["economic"]["total_scrap_value"] == pytest.approx(240993.30, abs=0.01)
+    # Example has 0-month construction and demolition: no closure, so no road user cost there
+    assert res["initial_stage"]["social"]["initial_road_user_cost"] == 0
+    assert res["reconstruction"]["social"]["ruc_reconstruction"] == 0
+    assert res["end_of_life"]["economic"]["total_scrap_value"] == 0
+    # The repair at 60 (v1 gave 4919018.98 at 61.5, i.e. x r ** -1.5)
+    assert res["use_stage"]["social"]["major_repair_road_user_costs"] == pytest.approx(5028184.58, abs=0.01)
 
     # Cash flow: only the years kept, cost per event at base-year prices
     cf = res["cash_flow"]
@@ -156,10 +157,10 @@ TEMPLATE = Path(__file__).resolve().parents[1] / "report" / "template" / "stage_
 
 # Hand case per event (cost, kgCO2e), closure days and SPWF (= events kept, r = 1)
 PER_EVENT = {
-    "initial_construction": (1000, 100, D, 1), "reconstruction_demolition": (200, 20, D, 2),
+    "initial_construction": (1000, 100, D, 1), "demolition": (200, 20, D, 2),
     "reconstruction": (1000, 100, D, 2), "final_demolition": (200, 20, D, 1),
-    "routine_inspection": (10, 0, 0, 5), "periodic_maintenance": (30, 3, 0, 5),
-    "major_inspection": (50, 0, 0, 2), "major_repair": (400, 40, D, 4),
+    "routine_inspection": (10, 0, None, 5), "periodic_maintenance": (30, 3, None, 7),
+    "major_inspection": (50, 0, None, 2), "major_repair": (400, 40, D, 4),
     "bearing_replacement": (60, 0, 1, 2), "expansion_joint_replacement": (70, 0, 1, 0),
 }
 
@@ -188,9 +189,10 @@ def test_report_activity_rows(tables):
     rows = tables["activities"]["rows"]
     assert [r["Activity"] for r in rows] == list(PER_EVENT)
     for r in rows:
-        cost, kg, days, spwf = PER_EVENT[r["Activity"]]
+        cost, kg, shown_days, spwf = PER_EVENT[r["Activity"]]
+        days = shown_days or 0  # no duration (None) closes nothing
         assert r == {"Activity": r["Activity"], "Cost_per_Event": cost, "kgCO2e_per_Event": kg,
-                     "Closure_Days": round(days, 4), "SPWF": spwf, "Cost": cost * spwf,
+                     "Closure_Days": None if shown_days is None else round(days, 4), "SPWF": spwf, "Cost": cost * spwf,
                      "Carbon_Cost": kg * 2 * spwf, "Road_User_Cost": round(5 * days * spwf, 2),
                      "Vehicular_Emission_Cost": round(4 * days * 2 * spwf, 2)}
 
@@ -237,8 +239,8 @@ def test_full_analysis_returns_report():
 
     data = run_full_lcc_analysis(copy.deepcopy(Input), wpi, report=True)["report"]["stage_cost_report"]
     rows = {r["Activity"]: r for r in data["tables"]["activities"]["rows"]}
-    assert rows["routine_inspection"]["Cost"] == 604270.79  # 28 inspections dropped by clashes
-    assert rows["initial_construction"]["Road_User_Cost"] == 72589032.24
+    assert rows["routine_inspection"]["Cost"] == 623929.93  # 28 inspections dropped by clashes
+    assert rows["initial_construction"]["Road_User_Cost"] == 0  # 0-month construction closes nothing
 
 
 def test_debug_writes_every_report_page(tmp_path, monkeypatch):

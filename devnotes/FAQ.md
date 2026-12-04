@@ -115,14 +115,14 @@ Copied from the web app's `dev_notes/engine_input_questions.md` and `engine_inpu
 
 **G1. `service_life_years` (`stage:20`) is used in:**
 - the life-cycle length and last event age for all maintenance PWFs (`stage:45-54` → `pwf:17, 23`)
-- the reconstruction demolition year (`stage:61-73` → `pwf:66, 72-77`)
+- the demolition year at the end of each service life (`stage:61-73` → `pwf:66, 72-77`)
 - the gate deciding whether reconstruction is reported (`stage:838`)
 
 **Q — G2.** What does `analysis_period_years` change? List every place it is used.
 
 **G2. `analysis_period_years` (`stage:21`) is used in:**
 - the cut-off for all events (`pwf:20, 26-27`)
-- reconstruction demolitions, which count only if `< analysis_period` (`pwf:71, 79`)
+- demolitions at the end of each service life, which count only if `< analysis_period` (`pwf:71, 79`)
 - the end-of-life demolition year, `final_year = round(analysis_period, 2)` (`pwf:86-89`)
 - the reconstruction gate (`stage:838`)
 - the validation `construction_period_months <= analysis_period_years × 12` (`input:55-56`)

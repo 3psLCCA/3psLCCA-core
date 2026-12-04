@@ -8,17 +8,17 @@ Input_global = {
         "investment_ratio": 0.5,
         # INR per tonne CO2e (86.40 USD x 88.73 INR/USD); prices all kgCO2e in stage costs
         "social_cost_of_carbon_per_tco2e": 7666.272,
-        "construction_period_months": 5.2,
+        "construction_period_months": 0,  # was 5.2
         "working_days_per_month": 26,
         "use_global_road_user_calculations": True
     },
     "construction_costs": {
         "initial_construction": {
-            "cost": 12843979.44,  # INR
+            "cost": 0,  # INR (was 12843979.44)
             # carbon mass, NOT a cost; engine converts: kg / 1000 x social_cost_of_carbon_per_tco2e
-            "emissions_in_kgCO2e": 269418.42,
+            "emissions_in_kgCO2e": 0,  # was 269418.42
         },
-        "total_scrap_value_after_demolition": 2164095.02,  # INR
+        "total_scrap_value_after_demolition": 0,  # was 2164095.02
     },
     "daily_road_user_cost_with_vehicular_emissions": {
         "total_daily_ruc": 128618.886,
@@ -64,9 +64,9 @@ Input_global = {
         },
         "end_of_life_stage_costs": {
             "demolition_and_disposal": {
-                "cost_per_demolition": 1284397.94,
-                "kgCO2e_per_demolition": 26941.84,
-                "duration_in_months": 1
+                "cost_per_demolition": 0,  # was 1284397.94
+                "kgCO2e_per_demolition": 0,  # was 26941.84
+                "duration_in_months": 0  # was 1
             }
         }
     },

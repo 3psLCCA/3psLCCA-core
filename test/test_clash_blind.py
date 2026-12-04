@@ -1,6 +1,6 @@
 from three_ps_lcca_core.constants import DAYS_IN_YEAR
 from three_ps_lcca_core.inputs.input import GeneralParameters, MajorRepair, ReplacementCost, DemolitionDisposal
-from three_ps_lcca_core.core.utils.clash_detector import mark_clashes, durations_from_inputs, ACTIVITY_OF, ACTIVITIES, BLOCKS
+from three_ps_lcca_core.core.utils.clash_detector import mark_clashes, dropped_events, durations_from_inputs, ACTIVITY_OF, ACTIVITIES, BLOCKS
 
 import copy
 import math
@@ -140,10 +140,11 @@ def test_touching_before_start_both_positive_not_clash():
     assert dropped(out, -1) == []
 
 
-def test_instant_at_end_of_construction_clashes():
-    # RI at year 2 touches CON [0,2] end; instant -> overlap -> dropped
-    out = mark_clashes({0: entry(C[CON]), 2: entry(C[RI])}, {CON: 2})
-    assert dropped(out, 2) == [C[RI]]
+def test_point_at_end_of_construction_is_kept():
+    # CON [0,2) does not hold 2: RI at 2 (opening day) goes ahead; RI at 0 is inside -> dropped
+    out = mark_clashes({0: entry(C[CON], C[RI]), 2: entry(C[RI])}, {CON: 2})
+    assert dropped(out, 2) == []
+    assert dropped(out, 0) == [C[RI]]
 
 
 def test_instant_at_start_of_construction_clashes():
@@ -196,10 +197,10 @@ def test_two_instants_different_years_no_clash():
     assert dropped(out, 0.5) == []
 
 
-def test_zero_duration_construction_vs_positive_mr_touching_end():
-    # CON instant at 1, MR [0,1] ends there; one is instant -> overlap
+def test_point_construction_at_end_of_mr_is_sequence():
+    # CON point at 1, MR [0,1) ends there -> no overlap, both kept
     out = mark_clashes({0: entry(C[MR]), 1: entry(C[CON])}, {MR: 1})
-    assert dropped(out, 0) == [C[MR]]
+    assert dropped(out, 0) == [] and dropped(out, 1) == []
 
 
 def test_float_sum_point_three_rounding_makes_touch():
@@ -215,29 +216,29 @@ def test_float_year_point_three_rounding_touch():
     assert dropped(out, y) == []
 
 
-def test_float_instant_at_noisy_end_clashes():
-    # RI at 0.3 with CON end 0.1+0.2: rounded equal, instant touch -> overlap
+def test_float_point_at_noisy_end_is_kept():
+    # RI at 0.3 with CON end 0.1+0.2: rounded equal, so RI sits on the (open) end -> kept
     out = mark_clashes({0: entry(C[CON]), 0.3: entry(C[RI])}, {CON: 0.1 + 0.2})
-    assert dropped(out, 0.3) == [C[RI]]
+    assert dropped(out, 0.3) == []
 
 
-def test_rounding_below_9_decimals_collapses_to_touch_positive():
+def test_rounding_below_6_decimals_collapses_to_touch_positive():
     # MR at 1.9999999996 rounds to 2.0, touching CON [0,2]; both positive -> kept
     y = 1.9999999996
     out = mark_clashes({0: entry(C[CON]), y: entry(C[MR])}, {CON: 2, MR: 1})
     assert dropped(out, y) == []
 
 
-def test_rounding_below_9_decimals_instant_still_clashes():
-    # RI at 2.0000000004 rounds to 2.0 = CON end -> instant touch -> dropped
-    y = 2.0000000004
+def test_rounding_below_6_decimals_point_just_before_end_lands_on_end():
+    # RI at 1.9999999996 rounds to 2.0 = CON end (open) -> kept
+    y = 1.9999999996
     out = mark_clashes({0: entry(C[CON]), y: entry(C[RI])}, {CON: 2})
-    assert dropped(out, y) == [C[RI]]
+    assert dropped(out, y) == []
 
 
-def test_rounding_above_9_decimals_separates():
-    # RI at 2.000000002 is distinct after rounding -> kept
-    y = 2.000000002
+def test_rounding_above_6_decimals_separates():
+    # RI at 2.000002 is distinct after rounding to 6 decimals -> kept
+    y = 2.000002
     out = mark_clashes({0: entry(C[CON]), y: entry(C[RI])}, {CON: 2})
     assert dropped(out, y) == []
 
@@ -252,22 +253,22 @@ def test_one_third_duration_touch():
 # Demolition backwards span
 # ---------------------------------------------------------------------------
 
-def test_demolition_span_is_backwards_instant_inside():
-    # DEM at 10 dur 3 -> [7,10]; RI at 8 inside -> dropped
-    out = mark_clashes({10: entry(C[DEM]), 8: entry(C[RI])}, {DEM: 3})
+def test_demolition_span_is_forward_instant_inside():
+    # DEM at 7 dur 3 -> [7,10]; RI at 8 inside -> dropped
+    out = mark_clashes({7: entry(C[DEM]), 8: entry(C[RI])}, {DEM: 3})
     assert dropped(out, 8) == [C[RI]]
 
 
-def test_demolition_span_not_forward():
-    # DEM at 10 dur 3 does NOT cover 11 -> RI kept
-    out = mark_clashes({10: entry(C[DEM]), 11: entry(C[RI])}, {DEM: 3})
-    assert dropped(out, 11) == []
+def test_demolition_span_not_backward():
+    # DEM at 10 dur 3 -> [10,13] does NOT cover 9 -> RI kept
+    out = mark_clashes({10: entry(C[DEM]), 9: entry(C[RI])}, {DEM: 3})
+    assert dropped(out, 9) == []
 
 
-def test_demolition_span_start_touch_instant():
-    # MI at 7 = start of [7,10]; instant -> overlap
-    out = mark_clashes({10: entry(C[DEM]), 7: entry(C[MI])}, {DEM: 3})
-    assert dropped(out, 7) == [C[MI]]
+def test_demolition_span_start_point_clashes_end_point_kept():
+    # DEM [7,10): MI at 7 (start) dropped, MI at 10 (end) kept
+    out = mark_clashes({7: entry(C[DEM], C[MI]), 10: entry(C[MI])}, {DEM: 3})
+    assert dropped(out, 7) == [C[MI]] and dropped(out, 10) == []
 
 
 def test_demolition_span_before_start_kept():
@@ -277,11 +278,11 @@ def test_demolition_span_before_start_kept():
 
 
 def test_reconstruction_starts_when_demolition_ends():
-    # DEM [49.5,50] then reconstruction [50,52] -> sequence, both kept (same year entry)
-    tl = {50: entry("total_demolition_and_disposal_costs", "cost_of_reconstruction_after_demolition",
-                    "ruc_reconstruction", "ruc_demolition")}
+    # DEM at 49.5 [49.5,50] then reconstruction at 50 [50,52] -> sequence, both kept
+    tl = {49.5: entry("total_demolition_and_disposal_costs", "ruc_demolition"),
+          50: entry("cost_of_reconstruction_after_demolition", "ruc_reconstruction")}
     out = mark_clashes(tl, {DEM: 0.5, CON: 2})
-    assert dropped(out, 50) == []
+    assert dropped(out, 49.5) == dropped(out, 50) == []
     assert out[50]["clash_detected"] is False
 
 
@@ -294,9 +295,9 @@ def test_instant_demolition_vs_construction_same_year_clashes():
 
 def test_demolition_wins_even_when_construction_earlier_year():
     # CON [7,9] overlaps DEM [8,10]; DEM processed first -> CON dropped
-    out = mark_clashes({7: entry(C[CON]), 10: entry(C[DEM])}, {CON: 2, DEM: 2})
+    out = mark_clashes({7: entry(C[CON]), 8: entry(C[DEM])}, {CON: 2, DEM: 2})
     assert dropped(out, 7) == [C[CON]]
-    assert dropped(out, 10) == []
+    assert dropped(out, 8) == []
 
 
 def test_demolition_wins_construction_later_year():
@@ -311,9 +312,9 @@ def test_demolition_vs_demolition_overlap_both_kept():
     assert dropped(out, 10) == [] and dropped(out, 11) == []
 
 
-def test_demolition_backwards_with_negative_result_years():
-    # DEM at 1 dur 3 -> [-2,1]; RI at -1 inside -> dropped
-    out = mark_clashes({1: entry(C[DEM]), -1: entry(C[RI])}, {DEM: 3})
+def test_demolition_span_with_negative_years():
+    # DEM at -2 dur 3 -> [-2,1]; RI at -1 inside -> dropped
+    out = mark_clashes({-2: entry(C[DEM]), -1: entry(C[RI])}, {DEM: 3})
     assert dropped(out, -1) == [C[RI]]
 
 
@@ -354,21 +355,19 @@ def test_dropped_major_repair_does_not_block_maintenance():
 
 def test_demolition_drops_construction_which_then_blocks_nothing():
     # DEM [9,10] drops CON [9.5,11.5]; MR@11 overlaps only CON -> kept; PM@11 dropped by kept MR
-    tl = {10: entry(C[DEM]), 9.5: entry(C[CON]), 11: entry(C[MR], C[PM])}
+    tl = {9: entry(C[DEM]), 9.5: entry(C[CON]), 11: entry(C[MR], C[PM])}
     out = mark_clashes(tl, {DEM: 1, CON: 2})
     assert dropped(out, 9.5) == [C[CON]]
     assert kept(out, 11) == [C[MR]]
     assert dropped(out, 11) == [C[PM]]
 
 
-def test_major_inspection_dropped_does_not_block_routine():
-    # CON drops MI at same year 3 (span [3,4]); RI at 3.5? overlaps CON -> dropped by CON anyway.
-    # Use RI with duration overlapping MI only: MI@3 dropped by CON [2,3]; RI dur 1 at 3 -> [3,4]
-    # touches CON end, both positive -> not blocked by CON; MI dropped so RI kept.
-    tl = {2: entry(C[CON]), 3: entry(C[MI], C[RI])}
-    out = mark_clashes(tl, {CON: 1, RI: 1})
-    assert dropped(out, 3) == [C[MI]]
-    assert kept(out, 3) == [C[RI]]
+def test_dropped_blocker_blocks_nothing():
+    # MR [1,4) overlaps CON [2,3) -> MR dropped. PM at 3.5 is inside MR's span but outside
+    # CON's: since MR was dropped it blocks nothing, so PM is kept.
+    out = mark_clashes({1: entry(C[MR]), 2: entry(C[CON]), 3.5: entry(C[PM])}, {MR: 3, CON: 1})
+    assert dropped(out, 1) == [C[MR]]
+    assert kept(out, 3.5) == [C[PM]]
 
 
 def test_later_activity_at_earlier_year_still_loses():
@@ -401,12 +400,12 @@ def test_string_years_sorted_numerically_not_lexicographically():
     assert dropped(out, "10") == [C[CON]]
 
 
-def test_major_repair_blocks_maintenance_span_end_instant():
-    # MR [5,6]; PM at 6 instant touch -> dropped; PM at 6.01 kept
-    tl = {5: entry(C[MR]), 6: entry(C[PM]), 6.01: entry(C[PM])}
+def test_major_repair_blocks_maintenance_at_start_not_end():
+    # MR [5,6): PM at 5 and 5.5 dropped; PM at 6 (end) kept
+    tl = {5: entry(C[MR], C[PM]), 5.5: entry(C[PM]), 6: entry(C[PM])}
     out = mark_clashes(tl, {MR: 1})
-    assert dropped(out, 6) == [C[PM]]
-    assert dropped(out, 6.01) == []
+    assert dropped(out, 5) == [C[PM]] and dropped(out, 5.5) == [C[PM]]
+    assert dropped(out, 6) == []
 
 
 def test_bearing_and_expansion_joint_same_year_both_kept():
@@ -423,10 +422,10 @@ def test_major_repair_and_bearing_and_maintenance_mix():
     assert kept(out, 7) == [C[BJ], C[MR]]
 
 
-def test_major_repair_overlaps_major_repair_both_kept():
-    # MR does not block MR
-    out = mark_clashes({0: entry(C[MR]), 1: entry(C[MR])}, {MR: 5})
-    assert dropped(out, 0) == [] and dropped(out, 1) == []
+def test_major_repair_blocks_overlapping_major_repair():
+    # MR [0,5) still running at 1 -> the second repair is dropped; one at 5 is a sequence
+    out = mark_clashes({0: entry(C[MR]), 1: entry(C[MR]), 5: entry(C[MR])}, {MR: 5})
+    assert dropped(out, 0) == [] and dropped(out, 1) == [C[MR]] and dropped(out, 5) == []
 
 
 # ---------------------------------------------------------------------------
@@ -839,10 +838,10 @@ def test_non_numeric_duration_raises():
         mark_clashes({0: entry(C[CON])}, {CON: "two years"})
 
 
-def test_tiny_duration_below_rounding_is_instant():
-    # ASSUMPTION: duration 1e-12 rounds to an instant, so touching MR at 0 overlaps -> dropped
+def test_tiny_duration_below_rounding_takes_no_time():
+    # CON 1e-12 rounds to [0,0): it takes no time, so MR at 0 is not blocked
     out = mark_clashes({0: entry(C[CON], C[MR])}, {CON: 1e-12, MR: 1})
-    assert dropped(out, 0) == [C[MR]]
+    assert dropped(out, 0) == []
 
 
 def test_durations_unused_activity_does_not_matter():
@@ -924,25 +923,24 @@ def test_realistic_lifecycle():
         3: entry("routine_inspection_costs"),
         5: entry("major_inspection_costs", "routine_inspection_costs", "periodic_maintenance"),
         15: entry("major_repair_cost", "periodic_maintenance", "routine_inspection_costs"),
-        49.5: entry("routine_inspection_costs"),
-        50: entry("total_demolition_and_disposal_costs", "total_scrap_value",
-                  "cost_of_reconstruction_after_demolition", "routine_inspection_costs"),
+        49.5: entry("total_demolition_and_disposal_costs", "total_scrap_value", "routine_inspection_costs"),
+        50: entry("cost_of_reconstruction_after_demolition", "routine_inspection_costs"),
         51: entry("major_inspection_costs"),
         52: entry("routine_inspection_costs", "periodic_maintenance"),
     }
     out = mark_clashes(tl, {CON: 2, DEM: 0.5, MR: 0.5})
     assert dropped(out, 0) == []
     assert dropped(out, 1) == ["routine_inspection_costs"]  # inside construction
-    assert dropped(out, 2) == ["routine_inspection_costs"]  # instant at construction end
+    assert dropped(out, 2) == []  # at construction end (opening day): [0,2) does not hold 2
     assert dropped(out, 3) == []
     assert dropped(out, 5) == ["routine_inspection_costs"]  # MI blocks RI
     assert dropped(out, 15) == ["periodic_maintenance"]  # MR blocks PM
     assert dropped(out, 49.5) == ["routine_inspection_costs"]  # demolition start [49.5,50]
+    assert kept(out, 49.5) == ["total_demolition_and_disposal_costs", "total_scrap_value"]
     assert dropped(out, 50) == ["routine_inspection_costs"]  # demolition end / rebuild start
-    assert kept(out, 50) == ["total_demolition_and_disposal_costs", "total_scrap_value",
-                             "cost_of_reconstruction_after_demolition"]
+    assert kept(out, 50) == ["cost_of_reconstruction_after_demolition"]
     assert dropped(out, 51) == ["major_inspection_costs"]  # inside reconstruction [50,52]
-    assert dropped(out, 52) == ["routine_inspection_costs", "periodic_maintenance"]  # at rebuild end
+    assert dropped(out, 52) == []  # at rebuild end: [50,52) does not hold 52
 
 
 # ---------------------------------------------------------------------------
@@ -1079,7 +1077,13 @@ def test_dfi_result_feeds_mark_clashes():
 
 
 def test_dfi_months_divisible_produce_touching_sequence():
-    # 6-month demolition then 24-month reconstruction at same year: sequence, nothing dropped
+    # 6-month demolition at 30, then 24-month reconstruction as it ends: sequence, nothing dropped
     d = durations_from_inputs(stage(cp=24, dem=6))
-    out = mark_clashes({30: entry(C[DEM], "cost_of_reconstruction_after_demolition")}, d)
-    assert dropped(out, 30) == []
+    out = mark_clashes({30: entry(C[DEM]), 30.5: entry("cost_of_reconstruction_after_demolition")}, d)
+    assert dropped(out, 30) == dropped(out, 30.5) == []
+
+
+def test_zero_duration_activity_blocks_nothing():
+    # Demolition entered with 0 duration at 5 takes no time, so the repair [4,6) goes ahead
+    assert dropped_events([(5, "demolition"), (4, "major_repair")],
+                          {"demolition": 0, "major_repair": 2}) == set()

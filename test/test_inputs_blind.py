@@ -381,8 +381,8 @@ GP_VALUES = [
     case("service_life-neg", "G", [(GP + ("service_life_years",), -10)], RAISE),
     case("analysis_period-0", "L", [(GP + ("analysis_period_years",), 0)], RAISE),
     case("analysis_period-neg", "G", [(GP + ("analysis_period_years",), -150)], RAISE),
-    # ASSUMPTION: a bridge cannot be built in zero time
-    case("construction-0", "L", [(GP + ("construction_period_months",), 0)], RAISE),
+    # 0 allowed: a study of maintenance and repairs only
+    case("construction-0", "L", [(GP + ("construction_period_months",), 0)], OK),
     case("construction-neg", "G", [(GP + ("construction_period_months",), -3)], RAISE),
     case("working_days-0", "L", [(GP + ("working_days_per_month",), 0)], RAISE),
     case("working_days-neg", "G", [(GP + ("working_days_per_month",), -26)], RAISE),
@@ -496,7 +496,7 @@ TIMELINE = [
     case("L-demolition_plus_construction_gt_service", "L",
          gp(service_life_years=5, analysis_period_years=40, construction_period_months=48) +
          [(EOL + ("duration_in_months",), 24)], OK),
-    case("G-demolition-duration-0", "G", [(EOL + ("duration_in_months",), 0)], RAISE),  # durations must be > 0
+    case("G-demolition-duration-0", "G", [(EOL + ("duration_in_months",), 0)], OK),  # 0 allowed, as construction
     case("G-repair-duration-0", "G", [(MR + ("duration_in_months",), 0)], RAISE),  # durations must be > 0
     case("G-joint-duration-0", "G", [(EJ + ("duration_in_days",), 0)], RAISE),
     case("G-bearing-duration-0", "G", [(BJ + ("duration_in_days",), 0)], RAISE),  # durations must be > 0
@@ -593,7 +593,8 @@ def test_removed_percentage_field_rejected(block, old):
 
 def test_amounts_used_when_construction_cost_is_zero():
     # the reason for the change: maintenance no longer depends on initial construction cost
-    res = call(build("G"), cc=ic_with(cost=0, emissions_in_kgCO2e=0))
+    # the example has 0 demolition cost, so give it one to see end of life priced on its own
+    res = call(build("G", [(EOL + ("cost_per_demolition",), 1000)]), cc=ic_with(cost=0, emissions_in_kgCO2e=0))
     use = res["use_stage"]
     assert use["economic"]["routine_inspection_costs"] > 0
     assert use["economic"]["periodic_maintenance"] > 0

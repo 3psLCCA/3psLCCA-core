@@ -22,7 +22,7 @@
 | Activity | Cost per Event | kgCO2e per Event | Closure Days | SPWF | Cost | Carbon Cost | Road User Cost | Vehicular Emission Cost |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `initial_construction` | `1000` | `100` | `365.2425` | `1.0` | `1000.0` | `200.0` | `1826.21` | `2921.94` |
-| `reconstruction_demolition` | `200` | `20` | `365.2425` | `2.0` | `400.0` | `80.0` | `3652.43` | `5843.88` |
+| `demolition` | `200` | `20` | `365.2425` | `2.0` | `400.0` | `80.0` | `3652.43` | `5843.88` |
 | `reconstruction` | `1000` | `100` | `365.2425` | `2.0` | `2000.0` | `400.0` | `3652.43` | `5843.88` |
 | `final_demolition` | `200` | `20` | `365.2425` | `1.0` | `200.0` | `40.0` | `1826.21` | `2921.94` |
 | `routine_inspection` | `10` | `0` | `0.0` | `5.0` | `50.0` | `0.0` | `0.0` | `0.0` |
@@ -42,7 +42,7 @@
 | :--- | :--- | :--- | :---: | :---: | :---: |
 | `initial_stage` | `time_cost_of_loan` | `initial_construction` | `50.0` | `1.0` | **`50.0`** |
 | `reconstruction` | `time_cost_of_loan` | `reconstruction` | `50.0` | `2.0` | **`100.0`** |
-| `reconstruction` | `total_scrap_value` | `reconstruction_demolition` | `-500` | `2.0` | **`-1000.0`** |
+| `reconstruction` | `total_scrap_value` | `demolition` | `-500` | `2.0` | **`-1000.0`** |
 | `end_of_life` | `total_scrap_value` | `final_demolition` | `-500` | `1.0` | **`-500.0`** |
 
 > **Notes:** Time cost of loan applies to each construction (initial and reconstruction); scrap value applies to each demolition, with the sign as entered. Present Value = Per Event x SPWF of that activity.

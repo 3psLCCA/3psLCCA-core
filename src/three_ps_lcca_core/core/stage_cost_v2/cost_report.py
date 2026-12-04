@@ -44,7 +44,7 @@ def inputs_rows(general, carbon_cost_per_kg, daily_ruc, daily_emission_kg, loan,
 def activity_row(activity, cost, carbon_kg, closure_days, spwf, out):
     return {
         "Activity": activity, "Cost_per_Event": round(cost, COST_DP), "kgCO2e_per_Event": carbon_kg,
-        "Closure_Days": round(closure_days, DAYS_DP), "SPWF": round(spwf, FACTOR_DP),
+        "Closure_Days": None if closure_days is None else round(closure_days, DAYS_DP), "SPWF": round(spwf, FACTOR_DP),
         "Cost": round(out["cost"], COST_DP), "Carbon_Cost": round(out["carbon_cost"], COST_DP),
         "Road_User_Cost": round(out["road_user_cost"], COST_DP),
         "Vehicular_Emission_Cost": round(out["vehicular_emission_cost"], COST_DP),

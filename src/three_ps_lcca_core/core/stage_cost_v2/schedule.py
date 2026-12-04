@@ -23,8 +23,8 @@ from .report import table, inputs_rows, activity_row, timeline_row
 # Activity -> clash class (clash_detector.ACTIVITIES)
 CLASS_OF = {
     "initial_construction": "construction",
-    "reconstruction_demolition": "demolition",
-    "reconstruction": "construction",  # rebuild, starts when the reconstruction demolition ends
+    "demolition": "demolition",
+    "reconstruction": "construction",  # rebuild, starts when the demolition ends
     "final_demolition": "demolition",
     "routine_inspection": "routine_inspection",
     "periodic_maintenance": "periodic_maintenance",
@@ -68,12 +68,11 @@ def schedule(stage_params):
     )
     demolition = _demolition_months(stage_params) / 12
     dem = demolition_spwi(**common, demolition_duration_years=demolition, debug=True)
-    reconstruction_years = list(dem["reconstruction_demolition_breakdown"])
 
     years = {
         "initial_construction": [0],
-        "reconstruction_demolition": reconstruction_years,
-        "reconstruction": reconstruction_years,
+        "demolition": list(dem["demolition_breakdown"]),
+        "reconstruction": list(dem["reconstruction_breakdown"]),
         "final_demolition": list(dem["final_demolition_breakdown"]),
     }
     for activity, interval in _intervals(stage_params).items():
@@ -109,7 +108,8 @@ def resolve_schedule(stage_params, tables=None):
             "years": kept,
             "dropped_years": [y for y in ys if (y, a) in dropped],
             "spwf": sum(r ** y for y in kept),
-            "closure_days": durations.get(CLASS_OF[a], 0) * DAYS_IN_YEAR,
+            # None: no duration (inspections, routine maintenance); no closure is priced
+            "closure_days": durations[CLASS_OF[a]] * DAYS_IN_YEAR if CLASS_OF[a] in durations else None,
         }
         for y in ys:
             entry = timeline.setdefault(y, {"pwf": r ** y, "activities": [], "dropped": []})
@@ -125,6 +125,7 @@ def resolve_schedule(stage_params, tables=None):
                          v["spwf"])
             for a, v in activities.items()])
         tables["timeline"] = table("timeline", [
-            timeline_row(y, e["pwf"], e["activities"], e["dropped"]) for y, e in timeline.items()])
+            timeline_row(y, e["pwf"], e["activities"], [activities[a]["closure_days"] for a in e["activities"]],
+                         e["dropped"]) for y, e in timeline.items()])
 
     return {"activities": activities, "timeline": timeline}

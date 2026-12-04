@@ -14,6 +14,7 @@ If True   → daily_road_user_cost_with_vehicular_emissions must be provided
 """
 
 import json
+import os
 from three_ps_lcca_core.core.main import run_full_lcc_analysis, get_IRC_standard_suggestions
 
 
@@ -35,7 +36,7 @@ def execute_analysis(input_data):
 
     try:
         # construction costs are inside input_data["construction_costs"]
-        results = run_full_lcc_analysis(input_data, wpi=wpi, debug=True)
+        results = run_full_lcc_analysis(input_data, wpi=wpi, debug=True, report=True)
 
         print("✔ LCC Analysis Completed Successfully.")
         return results
@@ -76,10 +77,12 @@ if __name__ == "__main__":
     # To use global mode instead, comment above and uncomment:
     # results = execute_analysis(Input_global)
 
-    print("\n--- FINAL RESULTS ---")
-
     if results:
-        print(json.dumps(results, indent=2))
+        # Full results (including results["report"]) go to output.txt next to this file
+        output_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output.txt")
+        with open(output_path, "w", encoding="utf-8") as f:
+            json.dump(results, f, indent=2)
+        print(f"Results written to {output_path}")
     else:
         print("No results generated due to error.")
 
