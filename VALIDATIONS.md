@@ -135,10 +135,10 @@ Eight vehicle types are always required. Each has the same fields:
 | `road_fall_m_per_km` | Road Fall | `float` | m/km | >= 0 | Vertical fall per km |
 | `additional_reroute_distance_km` | Additional Reroute Distance | `float` | km | >= 0 | Extra distance users travel due to detour |
 | `additional_travel_time_min` | Additional Travel Time | `float` | minutes | >= 0 | Extra travel time per trip due to detour |
-| `crash_rate_accidents_per_million_km` | Crash Rate | `float` | accidents/million veh-km | >= 0 | Annual crash rate for the work zone |
+| `crash_rate_accidents_per_million_km` | Crash Rate | `float` | accidents/million road-km/day | >= 0 | Daily crash rate per million road-km (traffic volume already included) |
 | `work_zone_multiplier` | Work Zone Multiplier | `float` | — | 0 to 1 (inclusive) | Scales crash rate for work zone conditions |
 | `hourly_capacity` | Hourly Capacity | `int` | PCU/hour | > 0 | Auto-filled from IRC standard; GUI should show info note if user changes it |
-| `peak_hour_traffic_percent_per_hour` | Peak Hour Distribution | `list[float]` | — | Each value in (0, 1]; sum of list <= 1.0; empty list is valid | Each entry = fraction of daily traffic in that peak hour; empty list = no peak hours defined |
+| `peak_hour_traffic_percent_per_hour` | Peak Hour Distribution | `list[float]` | — | Each value in (0, 1]; sum of list <= 1.0; at most 24 entries; if exactly 24 entries, sum must equal 1.0; empty list is valid | Each entry = fraction of daily traffic in that peak hour; empty list = no peak hours defined |
 | `force_free_flow_off_peak` | Force Free Flow (Off-Peak) | `bool` | — | `True` or `False` | If `True`, off-peak congestion is ignored (V/C treated as 0) |
 
 **Carriageway Options** (`alternate_road_carriageway` dropdown):

@@ -175,6 +175,17 @@ class AdditionalInputs:
         if sum(self.peak_hour_traffic_percent_per_hour) > 1.0 + 1e-9:
             raise ValueError("Sum of peak_hour_traffic_percent_per_hour must not exceed 1.0")
 
+        if len(self.peak_hour_traffic_percent_per_hour) > 24:
+            raise ValueError("peak_hour_traffic_percent_per_hour can have at most 24 entries (hours in a day)")
+
+        # 24 peak hours leave no off-peak period to carry the remaining share
+        if len(self.peak_hour_traffic_percent_per_hour) == 24 and abs(
+            sum(self.peak_hour_traffic_percent_per_hour) - 1.0
+        ) > 1e-6:
+            raise ValueError(
+                "When peak_hour_traffic_percent_per_hour has 24 entries, they must sum to 1.0"
+            )
+
 
 @dataclass(frozen=True)
 class TrafficAndRoadData:
