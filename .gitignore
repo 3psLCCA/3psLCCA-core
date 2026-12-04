@@ -78,6 +78,5 @@ coverage.xml
 .env
 
 **/debug
-# Generated reports (keep the template)
-**/report/*
-!/report/template/
+# Generated reports
+**/report/
