@@ -2,6 +2,8 @@ import math
 from dataclasses import dataclass, asdict, fields, is_dataclass
 from typing import Dict, List, Optional
 
+from ..constants import DAYS_PER_MONTH
+
 
 def check_numbers(obj):
     """Every numeric field of a dataclass (and each item of a numeric list) must be a
@@ -30,8 +32,10 @@ class GeneralParameters:
     currency_conversion: float
     construction_period_months: float
     working_days_per_month: int
-    days_per_month: int
     use_global_road_user_calculations: bool
+    # No longer an input: months are DAYS_PER_MONTH long. Accepted only so the
+    # validator can warn that a value sent here is ignored.
+    days_per_month: Optional[float] = None
 
     def __post_init__(self):
         check_numbers(self)
@@ -64,11 +68,8 @@ class GeneralParameters:
         if self.working_days_per_month <= 0:
             raise ValueError("working_days_per_month must be > 0")
 
-        if not (0 < self.days_per_month <= 31):
-            raise ValueError("days_per_month must be between 1 and 31")
-
-        if self.working_days_per_month > self.days_per_month:
-            raise ValueError("working_days_per_month cannot exceed days_per_month")
+        if self.working_days_per_month > DAYS_PER_MONTH:
+            raise ValueError(f"working_days_per_month cannot exceed {DAYS_PER_MONTH:.4f} days")
 
         if self.construction_period_months > self.analysis_period_years * 12:
             raise ValueError("construction_period_months cannot exceed the total analysis period")

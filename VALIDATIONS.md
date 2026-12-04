@@ -56,14 +56,14 @@ This flag controls which sections are shown and which are validated.
 | `social_cost_of_carbon_per_mtco2e` | Social Cost of Carbon | `float` | USD/MtCO₂e | >= 0 | Used to monetise emissions |
 | `currency_conversion` | Currency Conversion | `float` | INR per USD | > 0 | Exchange rate for cost normalisation |
 | `construction_period_months` | Construction Period | `float` | months | > 0; <= `analysis_period_years × 12` | Duration of initial construction |
-| `working_days_per_month` | Working Days per Month | `int` | days | > 0; <= `days_per_month` | Active working days |
-| `days_per_month` | Days per Month | `int` | days | 1 to 31 (inclusive) | Calendar days in a month |
+| `working_days_per_month` | Working Days per Month | `int` | days | > 0; <= 365.2425/12 (≈ 30.44) | Active working days |
 | `use_global_road_user_calculations` | RUC Mode | `bool` | — | Must be `True` or `False` | **Master switch** — controls entire form layout |
 
 **Cross-field rules:**
 - `analysis_period_years` >= `service_life_years`
 - `construction_period_months` <= `analysis_period_years × 12`
-- `working_days_per_month` <= `days_per_month`
+- `working_days_per_month` <= 365.2425/12 (≈ 30.44; a month is 365.2425/12 days)
+- `days_per_month` is no longer an input: if sent, it is ignored with a warning
 
 ---
 

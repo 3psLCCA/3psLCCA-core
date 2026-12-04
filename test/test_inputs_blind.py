@@ -17,6 +17,7 @@ import threading
 import pytest
 
 from three_ps_lcca_core.core.main import run_full_lcc_analysis
+from three_ps_lcca_core.constants import DAYS_IN_YEAR, DAYS_PER_MONTH
 from examples.from_dict.Input import Input
 from examples.from_dict.Input_global import Input_global
 from examples.from_dict.wpi import wpi as WPI
@@ -303,6 +304,23 @@ def test_missing_general_parameter(base, key):
     check(RAISE, build(base, [(GP + (key,), DEL)]))
 
 
+def test_day_constants():
+    # Gregorian year, month = year / 12
+    assert DAYS_IN_YEAR == 365.2425
+    assert DAYS_PER_MONTH == pytest.approx(DAYS_IN_YEAR / 12)
+
+
+@pytest.mark.parametrize("base", ["L", "G"])
+def test_days_per_month_ignored_with_warning(base):
+    # sending days_per_month warns and does not change any result
+    sent = call(build(base, [(GP + ("days_per_month",), 20)]))
+    plain = call(build(base))
+    assert any("days_per_month" in w and f"{DAYS_PER_MONTH:.4f}" in w for w in sent["warnings"])
+    assert not any("days_per_month" in w for w in plain["warnings"])
+    sent.pop("warnings"), plain.pop("warnings")
+    assert sent == plain
+
+
 @pytest.mark.parametrize("path", MAINT_LEAVES, ids=["/".join(p[2:]) for p in MAINT_LEAVES])
 def test_missing_maintenance_leaf(path):
     # ASSUMPTION: every key shown in the example maintenance block is required
@@ -369,16 +387,16 @@ GP_VALUES = [
     case("working_days-neg", "G", [(GP + ("working_days_per_month",), -26)], RAISE),
     # ASSUMPTION: more working days than days in a month is invalid
     case("working_days-gt-days_per_month", "L", [(GP + ("working_days_per_month",), 31)], RAISE),
-    case("days_per_month-0", "L", [(GP + ("days_per_month",), 0)], RAISE),
-    case("days_per_month-neg", "G", [(GP + ("days_per_month",), -30)], RAISE),
-    # ASSUMPTION: a month cannot have more than 31 days
-    case("days_per_month-45", "G", [(GP + ("days_per_month",), 45), (GP + ("working_days_per_month",), 26)], RAISE),
+    case("working_days-eq-DAYS_PER_MONTH", "G", [(GP + ("working_days_per_month",), DAYS_PER_MONTH)], OK),
+    case("working_days-just-over-DAYS_PER_MONTH", "L", [(GP + ("working_days_per_month",), DAYS_PER_MONTH + 1e-6)], RAISE),
+    # days_per_month is no longer an input: sent anyway, it is ignored (with a warning)
+    case("days_per_month-ignored-L", "L", [(GP + ("days_per_month",), 30)], OK),
+    case("days_per_month-ignored-G", "G", [(GP + ("days_per_month",), 45)], OK),
     case("currency-0", "L", [(GP + ("currency_conversion",), 0)], RAISE),
     case("currency-neg", "G", [(GP + ("currency_conversion",), -88.73)], RAISE),
     case("scc-0", "L", [(GP + ("social_cost_of_carbon_per_mtco2e",), 0)], OK),
     case("scc-neg", "G", [(GP + ("social_cost_of_carbon_per_mtco2e",), -86.4)], RAISE),
     case("scc-tiny", "G", [(GP + ("social_cost_of_carbon_per_mtco2e",), 1e-12)], OK),
-    case("days_per_month-28-float", "L", [(GP + ("days_per_month",), 28.5), (GP + ("working_days_per_month",), 20)], OK),
     case("working_days-float", "G", [(GP + ("working_days_per_month",), 25.5)], OK),
     # rates
     case("discount-eq-inflation", "L", [(GP + ("discount_rate_percent",), 5.15)], OK),

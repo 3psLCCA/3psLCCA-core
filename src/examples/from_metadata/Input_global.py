@@ -32,7 +32,6 @@ global_input_object = InputGlobalMetaData(
         currency_conversion=88.73,
         construction_period_months=5.2,
         working_days_per_month=26,
-        days_per_month=30,
         use_global_road_user_calculations=True,
     ),
     daily_road_user_cost_with_vehicular_emissions=DailyRoadUserCost(

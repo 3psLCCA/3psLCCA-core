@@ -26,6 +26,8 @@ does clash (e.g. an inspection on the day construction ends).
 
 from bisect import bisect_right
 
+from ...constants import DAYS_IN_YEAR
+
 YEAR_DECIMALS = 9
 
 # Timeline component -> activity
@@ -95,7 +97,6 @@ def durations_from_inputs(stage_params):
     """Activity -> duration in years, from the stage parameters. Inspections and maintenance have none."""
     general = stage_params["general"]
     use = stage_params["use_stage_cost"]
-    days_per_year = general.get("days_per_month", 30) * 12
     return {
         "construction": general["construction_period_months"] / 12,
         "demolition": stage_params["end_of_life_stage_costs"]["demolition_and_disposal"][
@@ -104,7 +105,7 @@ def durations_from_inputs(stage_params):
         "major_repair": use["major"]["repair"].get("repairs_duration_months", 0) / 12,
         "bearing_and_joint_replacement": use["replacement_costs_for_bearing_and_expansion_joint"].get(
             "duration_of_replacement_in_days", 0
-        ) / days_per_year,
+        ) / DAYS_IN_YEAR,
     }
 
 

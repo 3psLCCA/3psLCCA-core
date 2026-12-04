@@ -1,6 +1,7 @@
 from ..road_user_cost.carriage_width_info.carriagewayStandards import (
     CarriagewayStandards,
 )
+from ...constants import DAYS_IN_YEAR, DAYS_PER_MONTH
 
 # def ironclad_validator(data, suggestions, wpi):
 #     """
@@ -27,7 +28,6 @@ from ..road_user_cost.carriage_width_info.carriagewayStandards import (
 #         "currency_conversion",
 #         "construction_period_months",
 #         "working_days_per_month",
-#         "days_per_month",
 #         "use_global_road_user_calculations",
 #     ]
 
@@ -252,6 +252,12 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
 
     gp = input["general_parameters"]
     is_global = gp["use_global_road_user_calculations"]
+
+    if gp.get("days_per_month") is not None:
+        report["warnings"].append(
+            f"general_parameters -> days_per_month ({gp['days_per_month']}) is no longer an input and was "
+            f"ignored: a month is fixed at {DAYS_IN_YEAR}/12 = {DAYS_PER_MONTH:.4f} days."
+        )
 
     # --------------------------------------------------
     # USE-STAGE INTERVALS (an interval >= service life never happens -> cost is 0)

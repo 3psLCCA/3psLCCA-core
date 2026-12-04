@@ -1,3 +1,4 @@
+from three_ps_lcca_core.constants import DAYS_IN_YEAR
 from three_ps_lcca_core.inputs.input import GeneralParameters, MajorRepair, ReplacementCost, DemolitionDisposal
 from three_ps_lcca_core.core.utils.clash_detector import mark_clashes, durations_from_inputs, ACTIVITY_OF, ACTIVITIES, BLOCKS
 
@@ -813,7 +814,7 @@ def test_duration_int_and_float_equivalent():
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf")])
 @pytest.mark.parametrize("make", [
-    lambda d: GeneralParameters(100, 150, 6.7, 5.15, 7.75, 0.5, 86.4, 88.73, d, 26, 30, False),
+    lambda d: GeneralParameters(100, 150, 6.7, 5.15, 7.75, 0.5, 86.4, 88.73, d, 26, False),
     lambda d: MajorRepair(10, 10, 20, d),
     lambda d: ReplacementCost(10, 25, d),
     lambda d: DemolitionDisposal(10, 10, d),
@@ -943,7 +944,7 @@ def test_realistic_lifecycle():
 _MISSING = object()
 
 
-def stage(cp=24, dem=6, repair=_MISSING, days=_MISSING, dpm=_MISSING):
+def stage(cp=24, dem=6, repair=_MISSING, days=_MISSING):
     sp = {
         "general": {"construction_period_months": cp},
         "end_of_life_stage_costs": {"demolition_and_disposal": {
@@ -958,18 +959,16 @@ def stage(cp=24, dem=6, repair=_MISSING, days=_MISSING, dpm=_MISSING):
     if days is not _MISSING:
         sp["use_stage_cost"]["replacement_costs_for_bearing_and_expansion_joint"][
             "duration_of_replacement_in_days"] = days
-    if dpm is not _MISSING:
-        sp["general"]["days_per_month"] = dpm
     return sp
 
 
 def test_dfi_typical_values():
-    # months/12 and days/(dpm*12)
-    d = durations_from_inputs(stage(cp=24, dem=6, repair=3, days=90, dpm=30))
+    # months/12 and days/DAYS_IN_YEAR
+    d = durations_from_inputs(stage(cp=24, dem=6, repair=3, days=DAYS_IN_YEAR / 5))
     assert d[CON] == pytest.approx(2.0)
     assert d[DEM] == pytest.approx(0.5)
     assert d[MR] == pytest.approx(0.25)
-    assert d[BJ] == pytest.approx(0.25)
+    assert d[BJ] == pytest.approx(0.2)
 
 
 def test_dfi_only_four_keys():
@@ -990,16 +989,11 @@ def test_dfi_missing_replacement_days_defaults_zero():
     assert d[BJ] == 0
 
 
-def test_dfi_days_per_month_default_30():
-    # missing days_per_month -> 30
-    d = durations_from_inputs(stage(days=36))
-    assert d[BJ] == pytest.approx(36 / 360)
-
-
-def test_dfi_days_per_month_custom():
-    # custom days_per_month respected
-    d = durations_from_inputs(stage(days=62, dpm=31))
-    assert d[BJ] == pytest.approx(62 / (31 * 12))
+def test_dfi_gregorian_year():
+    # a year is DAYS_IN_YEAR days, whatever "general" holds
+    sp = stage(days=DAYS_IN_YEAR)
+    sp["general"]["days_per_month"] = 30
+    assert durations_from_inputs(sp)[BJ] == pytest.approx(1.0)
 
 
 def test_dfi_fractional_months():
@@ -1063,12 +1057,6 @@ def test_dfi_missing_use_stage_section_raises_keyerror():
     del sp["use_stage_cost"]
     with pytest.raises(KeyError):
         durations_from_inputs(sp)
-
-
-def test_dfi_zero_days_per_month_raises():
-    # ASSUMPTION: days_per_month = 0 with positive days -> ZeroDivisionError (or ValueError)
-    with pytest.raises((ZeroDivisionError, ValueError)):
-        durations_from_inputs(stage(days=10, dpm=0))
 
 
 def test_dfi_result_feeds_mark_clashes():

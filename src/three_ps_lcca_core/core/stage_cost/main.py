@@ -15,7 +15,6 @@
 #         "social_cost_of_carbon_per_mtco2e": 86.40,
 #         "construction_period_months": 5.2,
 #         "working_days_per_month": 26,
-#         "days_per_month": 30,
 #         "daily_traffic_volume_pcu_per_day": 20520.45,
 #         "vehicle_emission_factor_kgco2_per_km_per_pcu": 0.1213,
 #         "demolition_and_disposal_duration_months": 1,

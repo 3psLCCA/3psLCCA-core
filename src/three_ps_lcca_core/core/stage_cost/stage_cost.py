@@ -1,6 +1,7 @@
 from typing import Dict, Any, Optional
 from .utils.present_worth_factor import sum_of_present_worth_factor, demolition_spwi
 from ..utils.dump_to_file import dump_to_file
+from ...constants import DAYS_PER_MONTH
 
 spwi = sum_of_present_worth_factor
 
@@ -32,7 +33,7 @@ class StageCostCalculator:
         self.daily_road_user_cost_with_vehicular_emissions = program_inputs.get(
             "daily_road_user_cost_with_vehicular_emissions"
         )
-        self.days_per_month = general.get("days_per_month")
+        self.days_per_month = DAYS_PER_MONTH
         self.construction_period_in_yrs = general["construction_period_months"] / 12
 
     # ██████╗ ██████╗ ███████╗███████╗███████╗███╗   ██╗████████╗    ██╗    ██╗ ██████╗ ██████╗ ████████╗██╗  ██╗    ███████╗ █████╗  ██████╗████████╗ ██████╗ ██████╗
@@ -453,7 +454,7 @@ class StageCostCalculator:
         repair_carbon_cost = self.initial_carbon_cost * repair_carbon_percentage / 100
 
         disruption_days = (
-            repair_duration_months * self.input_params["general"]["days_per_month"]
+            repair_duration_months * self.days_per_month
         )
 
         road_user_cost_data = self._road_user_cost_and_carbon_emissions_cost(
@@ -667,7 +668,7 @@ class StageCostCalculator:
             self.input_params["end_of_life_stage_costs"]["demolition_and_disposal"][
                 "duration_for_demolition_and_disposal_in_months"
             ]
-            * self.input_params["general"]["days_per_month"]
+            * self.days_per_month
         )
         demolition_road_user_cost_data = self._road_user_cost_and_carbon_emissions_cost(
             duration_days=duration_of_demolition_in_days,
@@ -848,7 +849,7 @@ class StageCostCalculator:
 
         duration_of_reconstruction_in_days = (
             self.input_params["general"]["construction_period_months"]
-            * self.input_params["general"]["days_per_month"]
+            * self.days_per_month
         )
         demolition_spwi = self._demolition_spwi()["values"]["reconstruction_demolition"]
         reconstruction = self.construction_costs(
@@ -882,9 +883,7 @@ class StageCostCalculator:
                         "construction_period_months": self.input_params["general"][
                             "construction_period_months"
                         ],
-                        "days_per_month": self.input_params["general"][
-                            "days_per_month"
-                        ],
+                        "days_per_month": self.days_per_month,
                         "duration_of_reconstruction_in_days": duration_of_reconstruction_in_days,
                     },
                     "reconstruction_costs_breakdown": reconstruction["breakdown"],
