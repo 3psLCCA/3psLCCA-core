@@ -1,6 +1,6 @@
 """
 Stage cost v2, step 2: price each activity with its SPWF from step 1.
-Returns the same layout and keys as v1 (stage -> economic / environmental / social -> key).
+Returns stage -> economic / environmental / social -> key, the layout run_full_lcc_analysis returns.
 
 For each activity, one event at base-year prices x SPWF:
     cost                     cost per event
@@ -26,7 +26,7 @@ def activity_costs(cost, carbon_kg, closure_days, spwf, carbon_cost_per_kg, dail
 
 def stage_costs(stage_params, construction_costs, resolved=None, tables=None):
     """
-    Stage costs in the v1 layout. 'resolved' is resolve_schedule(stage_params); computed when not given.
+    Stage costs by stage and pillar. 'resolved' is resolve_schedule(stage_params); computed when not given.
     If 'tables' is a dict, the report tables are added to it.
     """
     activities = (resolved or resolve_schedule(stage_params))["activities"]

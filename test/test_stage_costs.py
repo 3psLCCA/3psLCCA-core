@@ -115,9 +115,9 @@ def test_no_reconstruction_gives_note():
 
 
 # ---------------------------------------------------------------------------
-# Against v1 on the example: equal wherever no event is dropped by a clash
+# Through the full analysis on the example
 # ---------------------------------------------------------------------------
-def test_matches_v1_where_nothing_is_dropped():
+def test_full_analysis_returns_stage_costs_and_cash_flow():
     from examples.from_dict.Input import Input
     from examples.from_dict.wpi import wpi
     from three_ps_lcca_core.core.main import run_full_lcc_analysis
@@ -125,24 +125,28 @@ def test_matches_v1_where_nothing_is_dropped():
     from three_ps_lcca_core.core.stage_cost_v2.schedule import resolve_schedule
 
     d = copy.deepcopy(Input)
-    v1 = run_full_lcc_analysis(copy.deepcopy(d), wpi, report=False)
+    res = run_full_lcc_analysis(copy.deepcopy(d), wpi, report=False)
     sp = dict(d["maintenance_and_stage_parameters"], general=d["general_parameters"])
     cc = dict(d["construction_costs"], daily_road_user_cost_with_vehicular_emissions=calculate_road_user_costs(
         d["traffic_and_road_data"], wpi))
     resolved = resolve_schedule(sp)
     v2 = stage_costs(sp, cc, resolved)
+    assert {s: res[s] for s in v2} == v2
 
-    dropped = {a for a, v in resolved["activities"].items() if v["dropped_years"]}
-    assert dropped == {"routine_inspection", "periodic_maintenance"}
-    # keys priced from the two activities with dropped events
-    DROPPED_KEYS = {"routine_inspection_costs", "periodic_maintenance", "periodic_carbon_costs"}
-    for s, pillars in v2.items():
-        for p, keys in pillars.items():
-            for k in keys:
-                if k in DROPPED_KEYS:
-                    assert v2[s][p][k] < v1[s][p][k], (s, p, k)
-                else:
-                    assert v2[s][p][k] == pytest.approx(v1[s][p][k], abs=0.01), (s, p, k)
+    # Keys with no dropped events keep the values the v1 engine gave on this example
+    assert res["initial_stage"]["social"]["initial_road_user_cost"] == pytest.approx(72589032.24, abs=0.01)
+    assert res["use_stage"]["social"]["major_repair_road_user_costs"] == pytest.approx(4919018.98, abs=0.01)
+    assert res["reconstruction"]["social"]["ruc_reconstruction"] == pytest.approx(16417024.92, abs=0.01)
+    assert res["end_of_life"]["economic"]["total_scrap_value"] == pytest.approx(240993.30, abs=0.01)
+
+    # Cash flow: only the years kept, cost per event at base-year prices
+    cf = res["cash_flow"]
+    ri = resolved["activities"]["routine_inspection"]
+    cost = d["maintenance_and_stage_parameters"]["stage_costs"]["routine"]["inspection"]["cost_per_inspection"]
+    assert sorted(y for y, e in cf.items() if "routine_inspection_costs" in e["components"]) == ri["years"]
+    for y in ri["dropped_years"]:
+        assert "routine_inspection_costs" not in cf.get(y, {"components": {}})["components"]
+    assert all(cf[y]["components"]["routine_inspection_costs"] == pytest.approx(cost) for y in ri["years"])
 
 
 # ---------------------------------------------------------------------------

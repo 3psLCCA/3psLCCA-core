@@ -16,7 +16,7 @@ Later steps price each activity as cost per event x its spwf.
 """
 
 from ...constants import DAYS_IN_YEAR
-from ..stage_cost.utils.present_worth_factor import sum_of_present_worth_factor, demolition_spwi
+from .present_worth_factor import sum_of_present_worth_factor, demolition_spwi
 from ..utils.clash_detector import dropped_events, durations_from_inputs
 from .report import table, inputs_rows, activity_row, timeline_row
 

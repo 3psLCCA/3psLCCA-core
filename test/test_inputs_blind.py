@@ -612,13 +612,10 @@ def walk_values(obj):
 
 def test_carbon_amount_converted_with_scc():
     # 1000 kg = 1 tonne -> cost = SCC (project currency), before present-worth factors
-    from three_ps_lcca_core.core.stage_cost.stage_cost import StageCostCalculator
-    inp = build("G")
-    params = copy.deepcopy(inp["maintenance_and_stage_parameters"])
-    params["general"] = inp["general_parameters"]
-    calc = StageCostCalculator(params, dict(CC, daily_road_user_cost_with_vehicular_emissions={}))
-    g = inp["general_parameters"]
-    assert calc.carbon_cost_per_kg * 1000 == pytest.approx(g["social_cost_of_carbon_per_tco2e"])
+    from three_ps_lcca_core.core.stage_cost_v2.costs import activity_costs
+    scc = build("G")["general_parameters"]["social_cost_of_carbon_per_tco2e"]
+    # 1000 kg, one event (SPWF 1), no closure
+    assert activity_costs(0, 1000, 0, 1, scc / 1000, 0, 0)["carbon_cost"] == pytest.approx(scc)
 
 
 # ---------------------------------------------------------------------------
@@ -871,13 +868,11 @@ def test_input_not_modified():
 
 
 def test_initial_carbon_priced_with_scc():
-    from three_ps_lcca_core.core.stage_cost.stage_cost import StageCostCalculator
     inp = build("G")
-    params = copy.deepcopy(inp["maintenance_and_stage_parameters"])
-    params["general"] = inp["general_parameters"]
-    calc = StageCostCalculator(params, dict(CC, daily_road_user_cost_with_vehicular_emissions={}))
     scc = inp["general_parameters"]["social_cost_of_carbon_per_tco2e"]
-    assert calc.initial_carbon_cost == pytest.approx(IC["emissions_in_kgCO2e"] / 1000 * scc)
+    res = call(inp)
+    assert res["initial_stage"]["environmental"]["initial_material_carbon_emission_cost"] == pytest.approx(
+        IC["emissions_in_kgCO2e"] / 1000 * scc)
 
 
 # ---------------------------------------------------------------------------

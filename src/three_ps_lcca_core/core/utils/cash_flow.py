@@ -1,90 +1,89 @@
 """
 Cash flow of the stage costs, by year from the base (year 0).
 
-Event years come from the present worth factor functions' breakdowns
-(year_to_pwf / *_breakdown), which list every year an item occurs. The factor
-depends only on the year (r ** year), so it is stored once per year and every
-item occurring that year is listed under it:
+Event years come from the conflict-free schedule (resolve_schedule): only the years
+each activity is kept are listed. The factor depends only on the year (r ** year),
+so it is stored once per year and every item occurring that year is listed under it:
 
     year -> {"pwf": r ** year, "inflation_factor": (1 + i) ** year (5 decimals),
              "components": {item: cost per event at base-year prices}}
 
-Each stage total is cost x spwf, so the cost per event is total / spwf. The cost
-actually paid that year (inflated) is cost x inflation_factor, and its present
+Each stage total is cost x spwf of its activity, so the cost per event is total / spwf.
+The cost actually paid that year (inflated) is cost x inflation_factor, and its present
 value is cost x pwf. At year 0 both factors are 1.
 pwf is shown to 5 decimals, so the sum of cost x pwf matches the stage totals
 to about that precision.
 """
-from ..stage_cost.utils.present_worth_factor import sum_of_present_worth_factor, demolition_spwi
+
+# Stage -> result key -> activity it is priced from (stage_cost_v2/costs.py)
+ACTIVITY = {
+    "initial_stage": {
+        "initial_construction_cost": "initial_construction",
+        "time_cost_of_loan": "initial_construction",
+        "initial_material_carbon_emission_cost": "initial_construction",
+        "initial_vehicular_emission_cost": "initial_construction",
+        "initial_road_user_cost": "initial_construction",
+    },
+    "use_stage": {
+        "routine_inspection_costs": "routine_inspection",
+        "periodic_maintenance": "periodic_maintenance",
+        "periodic_carbon_costs": "periodic_maintenance",
+        "major_inspection_costs": "major_inspection",
+        "major_repair_cost": "major_repair",
+        "major_repair_material_carbon_emission_costs": "major_repair",
+        "major_repair_vehicular_emission_costs": "major_repair",
+        "major_repair_road_user_costs": "major_repair",
+        "replacement_costs_for_bearings": "bearing_replacement",
+        "vehicular_emission_costs_for_replacement_of_bearings": "bearing_replacement",
+        "road_user_costs_for_replacement_of_bearings": "bearing_replacement",
+        "replacement_costs_for_expansion_joints": "expansion_joint_replacement",
+        "vehicular_emission_costs_for_replacement_of_expansion_joints": "expansion_joint_replacement",
+        "road_user_costs_for_replacement_of_expansion_joints": "expansion_joint_replacement",
+    },
+    "reconstruction": {
+        "total_demolition_and_disposal_costs": "reconstruction_demolition",
+        "cost_of_reconstruction_after_demolition": "reconstruction",
+        "total_scrap_value": "reconstruction_demolition",
+        "time_cost_of_loan": "reconstruction",
+        "carbon_costs_demolition_and_disposal": "reconstruction_demolition",
+        "carbon_cost_of_reconstruction_after_demolition": "reconstruction",
+        "demolition_vehicular_emission_cost": "reconstruction_demolition",
+        "reconstruction_vehicular_emission_cost": "reconstruction",
+        "ruc_demolition": "reconstruction_demolition",
+        "ruc_reconstruction": "reconstruction",
+    },
+    "end_of_life": {
+        "total_demolition_and_disposal_costs": "final_demolition",
+        "total_scrap_value": "final_demolition",
+        "carbon_costs_demolition_and_disposal": "final_demolition",
+        "demolition_vehicular_emission_cost": "final_demolition",
+        "ruc_demolition": "final_demolition",
+    },
+}
 
 
-def build_cash_flow(stage_params, results):
+def build_cash_flow(stage_params, results, resolved):
+    """resolved: resolve_schedule(stage_params); results: the stage costs."""
     general = stage_params["general"]
-    use = stage_params["stage_costs"]
     inflation = 1 + general["inflation_rate_percent"] / 100
     r = inflation / (1 + general["discount_rate_percent"] / 100)
-    common = dict(
-        inflation_rate=general["inflation_rate_percent"],
-        discount_rate=general["discount_rate_percent"],
-        analysis_period=general["analysis_period_years"],
-        service_life=general["service_life_years"],
-        construction_period=general["construction_period_months"] / 12,
-    )
-    demolition_months = stage_params["end_of_life_stage_costs"]["demolition_and_disposal"][
-        "duration_in_months"
-    ]
-    dem = demolition_spwi(**common, demolition_duration_years=demolition_months / 12, debug=True)
+    activities = resolved["activities"]
 
     cash_flow = {}
-
-    def add(block, years, spwf):
-        if not spwf:
-            return
-        for items in block.values():
+    for stage, activity_of in ACTIVITY.items():
+        if "Note" in results[stage]:
+            continue
+        for items in results[stage].values():
             for item, total in items.items():
-                for year in years:
+                a = activities[activity_of[item]]
+                if not a["spwf"]:
+                    continue
+                for year in a["years"]:
                     entry = cash_flow.setdefault(year, {
                         "pwf": round(r ** year, 5),
                         "inflation_factor": round(inflation ** year, 5),
                         "components": {},
                     })
-                    entry["components"][item] = total / spwf
-
-    # Initial stage: year 0, pwf 1
-    add(results["initial_stage"], [0], 1)
-
-    # Use stage: one spwf per interval, as in StageCostCalculator
-    repair_interval = use["major"]["repair"]["interval_in_years"]
-    bearing_interval = use["replacement_of_bearings"]["interval_in_years"]
-    joint_interval = use["replacement_of_expansion_joints"]["interval_in_years"]
-    intervals = {
-        "routine_inspection_costs": use["routine"]["inspection"]["interval_in_years"],
-        "periodic_maintenance": use["routine"]["maintenance"]["interval_in_years"],
-        "periodic_carbon_costs": use["routine"]["maintenance"]["interval_in_years"],
-        "major_inspection_costs": use["major"]["inspection"]["interval_in_years"],
-        "major_repair_cost": repair_interval,
-        "major_repair_material_carbon_emission_costs": repair_interval,
-        "major_repair_vehicular_emission_costs": repair_interval,
-        "major_repair_road_user_costs": repair_interval,
-        "replacement_costs_for_bearings": bearing_interval,
-        "vehicular_emission_costs_for_replacement_of_bearings": bearing_interval,
-        "road_user_costs_for_replacement_of_bearings": bearing_interval,
-        "replacement_costs_for_expansion_joints": joint_interval,
-        "vehicular_emission_costs_for_replacement_of_expansion_joints": joint_interval,
-        "road_user_costs_for_replacement_of_expansion_joints": joint_interval,
-    }
-    for category, items in results["use_stage"].items():
-        for item, total in items.items():
-            pwf = sum_of_present_worth_factor(
-                **common, interval=intervals[item], demolition_duration=demolition_months / 12, debug=True
-            )
-            add({category: {item: total}}, pwf["breakdown"]["year_to_pwf"], pwf["total"])
-
-    # Reconstruction (demolition + rebuild) at the end of each service life
-    if "Note" not in results["reconstruction"]:
-        add(results["reconstruction"], dem["reconstruction_demolition_breakdown"], dem["reconstruction_demolition"])
-
-    # End of life: final demolition at the end of the analysis period
-    add(results["end_of_life"], dem["final_demolition_breakdown"], dem["final_demolition"])
+                    entry["components"][item] = total / a["spwf"]
 
     return dict(sorted(cash_flow.items()))

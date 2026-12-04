@@ -1,9 +1,7 @@
 import os
 
 from .road_user_cost.main import calculate_road_user_costs
-from .stage_cost.stage_cost import StageCostCalculator
 from .utils.cash_flow import build_cash_flow
-from .utils.clash_detector import mark_clashes, durations_from_inputs
 from .stage_cost_v2.schedule import resolve_schedule
 from .stage_cost_v2.report import report_data as schedule_report
 from .stage_cost_v2.costs import stage_costs
@@ -139,43 +137,21 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
         )
         dump_to_file("A0_Validation_report.json", validation_report)
 
-    # --- 6b. Stage cost v2: conflict-free timeline and SPWF per activity, then stage costs ---
-    if report:
-        schedule_tables = {}
-        resolved = resolve_schedule(stage_params, schedule_tables)
-        reports["schedule_report"] = schedule_report(schedule_tables)
-        cost_tables = {}
-        stage_costs(stage_params, construction_costs, resolved, cost_tables)
-        reports["stage_cost_report"] = stage_cost_report(cost_tables)
-
-    # --- 7. Initialize and Run LCC Calculations ---
-    stage_calc = StageCostCalculator(stage_params, construction_costs, debug)
-
-    results = {
-        "initial_stage": stage_calc.initial_cost_calculator(),
-        "use_stage": stage_calc.use_stage_cost_calculator(),
-        "reconstruction": stage_calc.reconstruction(),
-        "end_of_life": stage_calc.end_of_life_stage_costs(),
-        "warnings": validation_report["warnings"],
-        "notes": validation_report["info"],
-    }
+    # --- 7. Stage costs: conflict-free schedule (SPWF per activity), then each activity priced ---
+    schedule_tables = {} if report else None
+    resolved = resolve_schedule(stage_params, schedule_tables)
+    cost_tables = {} if report else None
+    results = stage_costs(stage_params, construction_costs, resolved, cost_tables)
+    results["warnings"] = validation_report["warnings"]
+    results["notes"] = validation_report["info"]
     # year from base (year 0) -> {pwf, inflation_factor, components: {item: cost per event at base-year prices}}
-    results["cash_flow"] = build_cash_flow(stage_params, results)
+    results["cash_flow"] = build_cash_flow(stage_params, results, resolved)
+
+    if report:
+        reports["schedule_report"] = schedule_report(schedule_tables)
+        reports["stage_cost_report"] = stage_cost_report(cost_tables)
+        results["report"] = reports
     if debug:
-        # inputs: the stage parameters the timeline's frequencies and durations come from
-        # timeline: original components per year, plus the clash check (clash_detected,
-        # clashing_components, recommended_components); results["cash_flow"] is not changed
-        durations = durations_from_inputs(stage_params)
-        dump_to_file(
-            "stage_costs_5-cash-flow_timeline.json",
-            {
-                "durations": durations,
-                "inputs": stage_params,
-                "timeline": mark_clashes(results["cash_flow"], durations),
-            },
-        )
         for name, page in reports.items():
             write_json(page, os.path.join("report", name + ".json"))
-    if report:
-        results["report"] = reports
     return results

@@ -28,7 +28,7 @@ class GeneralParameters:
     inflation_rate_percent: float
     interest_rate_percent: float
     investment_ratio: float
-    # Project currency per tonne CO2e. Used in StageCostCalculator (stage_cost.py) as
+    # Project currency per tonne CO2e. Used in stage_cost_v2/costs.py as
     # carbon_cost_per_kg = this / 1000, which prices:
     #   - construction_costs["initial_construction"]["emissions_in_kgCO2e"]
     #   - kgCO2e_per_maintenance, kgCO2e_per_repair, kgCO2e_per_demolition
@@ -339,7 +339,7 @@ class MaintenanceAndStageParameters:
 @dataclass(frozen=True)
 class InitialConstruction:
     cost: float  # project currency; also used for reconstruction
-    # Carbon mass, NOT a cost. Priced in StageCostCalculator (stage_cost.py) as
+    # Carbon mass, NOT a cost. Priced in stage_cost_v2/costs.py as
     # kg / 1000 x social_cost_of_carbon_per_tco2e; also used for reconstruction carbon
     emissions_in_kgCO2e: float
 
