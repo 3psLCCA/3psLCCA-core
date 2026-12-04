@@ -38,9 +38,9 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
             (V ** 2) + 0.000157 * RG + 0.3642 * RS - 0.2709 * FL
         diesel: float = 0
 
-        # Spare parts
-        SP_ET: float = ((-55.879 + 0.024 * RG) * (10 ** -5)) * NP[c.ET]
-        SP_IT: float = ((-55.879 + 0.024 * RG) * (10 ** -5)) * NP[c.IT]
+        # Spare parts (IRC regression goes negative for RG < ~2328; a cost cannot be negative)
+        SP_ET: float = max(0.0, (-55.879 + 0.024 * RG) * (10 ** -5)) * NP[c.ET]
+        SP_IT: float = max(0.0, (-55.879 + 0.024 * RG) * (10 ** -5)) * NP[c.IT]
 
         # Maintenance labour
         ML: float = 0.5498 * SP_ET

@@ -5,9 +5,10 @@ from .accident_cost import core as accident_cost
 from .total_carbon_emission import core as total_carbon_emission
 from .calculate_total_ruc_per_day import calculate_total_ruc_per_day
 from ..utils.dump_to_file import dump_to_file
+from .vehicle_operation_cost.report import write_report
 
 
-def calculate_road_user_costs(traffic_input, wpi, debug=False):
+def calculate_road_user_costs(traffic_input, wpi, debug=False, report=True):
     """
     Coordinator for Road User Cost (RUC).
     Optimized to return only the final, congestion-adjusted VOC.
@@ -52,12 +53,15 @@ def calculate_road_user_costs(traffic_input, wpi, debug=False):
 
     # 2. Base VOC Calculation (Internal)
     # We need voc_raw to get the Rs/km per vehicle type based on road geometry
-    voc_raw, _ = VOC.main(traffic_input, wpi, debug)
+    tables = {} if report else None  # VOC report tables, filled by each step
+    voc_raw = VOC.main(traffic_input, wpi, tables)
 
     # 3. Final VOC (Congestion Adjusted)
     # This is your true Vehicle Operating Cost including temporal traffic impacts
     voc_final = congestion.calculate_total_adjusted_costs(
-        voc_raw, traffic_input, debug)
+        voc_raw, traffic_input, debug, tables)
+    if report:
+        write_report(tables)
 
     # 4. Value of Time (VOT)
     vot = value_of_time.calculate_additional_time_cost(

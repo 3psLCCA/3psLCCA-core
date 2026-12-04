@@ -1,8 +1,7 @@
 from ... import standard_keys as c
-from ...utils.dump_to_file import dump_to_file
 from ..vehicle_operation_cost.report import table, r
 
-def calculate_total_pcu(vehicle_data, debug=True):
+def calculate_total_pcu(vehicle_data, tables=None):
     """
     Calculate PCU factors, total daily PCU, and PCU per hour
     based on IRC 106:1990 using vehicle counts per day.
@@ -11,8 +10,8 @@ def calculate_total_pcu(vehicle_data, debug=True):
     ----------
     vehicle_data : dict
         Vehicle type -> {"vehicles_per_day": count}
-    debug : bool
-        If True, dumps the PCU table to the debug folder.
+    tables : dict, optional
+        If given, the PCU table is added to it (for the VOC report).
 
     Returns
     -------
@@ -91,7 +90,7 @@ def calculate_total_pcu(vehicle_data, debug=True):
         "total_pcu_per_hour": total_pcu_per_hour
     }
 
-    if debug:
+    if tables is not None:
         rows = [
             {
                 "Vehicle": vt, "ADT": v.get("vehicles_per_day", 0),
@@ -105,6 +104,6 @@ def calculate_total_pcu(vehicle_data, debug=True):
             "Vehicle": "Total", "ADT": total_vehicles, "Share_Pct": 100.0,
             "PCU_5": None, "PCU_10": None, "PCU": None, "Daily_PCU": total_daily_pcu,
         })
-        dump_to_file("ruc-voc-2b-pcu.json", table("pcu", rows))
+        tables["pcu"] = table("pcu", rows)
         
     return result

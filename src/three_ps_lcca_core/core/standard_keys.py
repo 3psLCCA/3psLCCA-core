@@ -69,7 +69,6 @@ VALUE = "value"
 
 
 # Traffic congestions
-PEAK_DURATION = "peak_hour_duration"
 HOURLY_CAPACITY = "hourly_capacity"
 PEAK_HOURLY_DISTRIBUTION = "peak_hour_traffic_fraction_per_hour"
 FORCE_FREE_FLOW_OFF_PEAK = "force_free_flow_off_peak"

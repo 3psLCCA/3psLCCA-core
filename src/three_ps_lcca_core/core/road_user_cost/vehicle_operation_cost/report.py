@@ -1,7 +1,11 @@
 """
-Debug tables for the VOC calculation (voc_per_km), laid out as report/template/voc_calc_report.json.
-Each table is dumped to its own file in the 'debug' folder as {"_notes": ..., "rows": [...]}.
+Tables for the VOC calculation (voc_per_km), laid out as report/template/voc_calc_report.json.
+Each VOC step adds its table to a shared 'tables' dict as {"_notes": ..., "rows": [...]};
+write_report() writes them to report/voc_calc_report.json.
 """
+
+import json
+import os
 
 from ... import standard_keys as c
 
@@ -10,7 +14,8 @@ NOTES = {
     "component_breakdown": "Step 1 — Per-component unit costs (Rs/km/veh) for each active vehicle class (ADT > 0). Costs are shown Including Tax (IT) and Excluding Tax (ET). For each component: Adjusted Cost = Base Cost × WPI. Distance conversions from Raw Qty: Tyre Cost = (Tyre Price × Number of Wheels) / Tyre Life; Fuel Cost = weighted sum of (Petrol/Diesel Consumption × Fuel Price / 1000) by petrol-diesel ratio (WPI shown is the effective petrol/diesel blend); Engine Oil = (Consumption × Oil Price) / 1000; Other Oil & Grease = (Consumption × Price) / 10000; Spare Parts & Maintenance Labour = Raw Value / 100 (Maintenance Labour uses the same base value for both IT and ET and is scaled by the Spare Parts WPI). Time costs (Fixed, Depreciation, Crew, Passenger Time, Commodity Holding) are already in Rs/km/veh before multiplying by their respective WPI.",
     "vehicle_voc": "Step 2a — Base VOC per vehicle class (ordinary and deluxe buses combined as buses). Speed (km/hr) is computed from lane type, Roughness (RG), Rise & Fall (RF), and carriageway width. Dist_IT/ET = sum of Adjusted Distance Costs from Step 1; Time_IT/ET = sum of Adjusted Time Costs from Step 1 (Rs/km/veh).",
     "pcu": "Step 2b — Traffic PCU per vehicle class. Traffic Share (%) = (ADT / Total ADT) × 100. PCU factor (IRC 106:1990): uses the 5% value if Share < 5%, the 10% value if Share >= 10%, or linearly interpolates as PCU_5 + (PCU_10 - PCU_5) × (Share - 5) / 5 when 5% <= Share < 10%. Daily PCU = ADT × PCU.",
-    "congestion_states_and_voc": "Step 3 — Temporal Congestion Adjustment across peak hours and the remaining off-peak hours of the 24-hour day. For each peak hour, Hourly PCU = Total Daily PCU × peak traffic share. For the off-peak period (Hrs = 24 minus number of peak hours; Share = 1 minus sum of peak shares), Hourly PCU = (Total Daily PCU × off-peak share) / off-peak Hrs. V/C (Calculated) = Hourly PCU / Hourly Capacity, and V/C (Used) = minimum of V/C (Calculated) and 1.0. Congestion factors (cd for distance, ct for time) are computed from IRC SP 30:2019 congestion equations using road lane class and V/C (Used), or set to 1.0 if Free-Flow is enabled during off-peak. Effective Vehicles (Eff_Veh) = ADT × Share. Adjusted Distance Cost (Adj_Dist_IT/ET) = Dist_IT/ET × cd × Eff_Veh; Adjusted Time Cost (Adj_Time_IT/ET) = Time_IT/ET × ct × Eff_Veh (Rs/km).",
+    "vehicle_voc_and_pcu": "Step 2 — Traffic PCU & Base VOC Summary per vehicle class. Traffic Share (%) = (ADT / Total ADT) × 100. PCU factor (IRC 106:1990): uses the 5% value if Share < 5%, the 10% value if Share >= 10%, or linearly interpolates as PCU_5 + (PCU_10 - PCU_5) × (Share - 5) / 5 when 5% <= Share < 10%. Daily PCU = ADT × PCU. Speed (km/hr) is computed from lane type, Roughness (RG), Rise & Fall (RF), and carriageway width; ordinary and deluxe buses share the bus model. Dist_IT/ET = sum of Adjusted Distance Costs from Step 1; Time_IT/ET = sum of Adjusted Time Costs from Step 1 (Rs/km/veh).",
+    "congestion_states_and_voc": "Step 3 — Temporal Congestion Adjustment across peak hours and the remaining off-peak hours of the 24-hour day. For each peak hour, Hourly PCU = Total Daily PCU × peak traffic share. For the off-peak period (Hrs = 24 minus number of peak hours; Share = 1 minus sum of peak shares), Hourly PCU = (Total Daily PCU × off-peak share) / off-peak Hrs. V/C (Calculated) = Hourly PCU / Hourly Capacity, and V/C (Used) = minimum of V/C (Calculated) and 1.0. Raw congestion factors (cd_Calc for distance, ct_Calc for time) are computed from IRC SP 30:2019 Tables 10 & 11 equations using road lane class and V/C (Used), and then clamped between 1.0 and 2.0 to get cd and ct (values below 1.0 become 1.0; values above 2.0 become 2.0). If Free-Flow is enabled during off-peak, cd and ct are set to 1.0. Effective Vehicles (Eff_Veh) = ADT × Share. Adjusted Distance Cost (Adj_Dist_IT/ET) = Dist_IT/ET × cd × Eff_Veh; Adjusted Time Cost (Adj_Time_IT/ET) = Time_IT/ET × ct × Eff_Veh (Rs/km).",
     "final_voc_per_km": "Step 4 — Final VOC per km (Rs/km). Dist_IT, Dist_ET, Time_IT, and Time_ET are the sums of Adj_Dist_IT, Adj_Dist_ET, Adj_Time_IT, and Adj_Time_ET across all periods and vehicle classes in Step 3. Total_IT = Dist_IT + Time_IT; Total_ET = Dist_ET + Time_ET. The final voc_per_km is Total_ET (Economic Total, Excluding Tax), which is multiplied by the additional rerouting distance (km) to obtain the daily VOC component of Road User Cost.",
 }
 
@@ -100,3 +105,32 @@ def vehicle_rows(base, summary, vehicle_info):
             "Time_IT": r(t[c.IT]), "Time_ET": r(t[c.ET]),
         })
     return rows
+
+
+def write_report(tables, path=os.path.join("report", "voc_calc_report.json")):
+    """Write the VOC tables collected during the calculation to one report file."""
+    voc = {row["Vehicle"]: row for row in tables["vehicle_voc"]["rows"]}
+    step2 = []
+    for row in tables["pcu"]["rows"]:
+        model = "buses" if row["Vehicle"] in ("ordinary_buses", "deluxe_buses") else row["Vehicle"]
+        v = voc.get(model, {})
+        step2.append({
+            "Vehicle": row["Vehicle"], "ADT": row["ADT"], "Share_Pct": row["Share_Pct"],
+            "PCU": row["PCU"], "Daily_PCU": row["Daily_PCU"], "Speed_kmph": v.get("Speed_kmph"),
+            "Dist_IT": v.get("Dist_IT"), "Dist_ET": v.get("Dist_ET"),
+            "Time_IT": v.get("Time_IT"), "Time_ET": v.get("Time_ET"),
+        })
+
+    data = {
+        "report_title": "VOC Calculation Report (voc_per_km)",
+        "tables": {
+            "inputs": tables["inputs"],
+            "component_breakdown": tables["component_breakdown"],
+            "vehicle_voc_and_pcu": table("vehicle_voc_and_pcu", step2),
+            "congestion_states_and_voc": tables["congestion_states_and_voc"],
+            "final_voc_per_km": tables["final_voc_per_km"],
+        },
+    }
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=4, ensure_ascii=False)

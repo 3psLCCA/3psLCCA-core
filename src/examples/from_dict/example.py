@@ -14,7 +14,6 @@ If True   → daily_road_user_cost_with_vehicular_emissions must be provided
 """
 
 import json
-from three_ps_lcca_core import core as co
 from three_ps_lcca_core.core.main import run_full_lcc_analysis, get_IRC_standard_suggestions
 
 

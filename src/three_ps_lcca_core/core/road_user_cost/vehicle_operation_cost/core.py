@@ -1,9 +1,7 @@
 from .vehicle_types import bigCars, buses, hcv, lcv, mcv, smallCars, two_wheeler
 from .utils import b_post_processor_for_VOC as pp
 from ... import standard_keys as c
-from .utils import total_of_raw_voc 
 from .report import table, inputs_rows, vehicle_rows
-from ...utils.dump_to_file import dump_to_file
 
 # Map vehicle_info keys to their model modules
 MODEL_MAP = {
@@ -58,7 +56,7 @@ def normalize_input(vehicle_input):
     return normalized
 
 
-def main(vehicle_input_raw, wpi, debug=False):
+def main(vehicle_input_raw, wpi, tables=None):
     """
     Validates input and executes the correct vehicle models for all vehicles with count > 0.
     Supports only the new Traffic_Input format.
@@ -99,12 +97,9 @@ def main(vehicle_input_raw, wpi, debug=False):
     # --------------------
     # 2. Post-process results
     # --------------------
-    summaryOfVOC = pp.post_process(results, wpi, debug)
-    final_results = total_of_raw_voc.calculate_total_cost(summaryOfVOC, vehicle_input["vehicle_info"])
+    summaryOfVOC = pp.post_process(results, wpi, tables)
 
-    if debug:
-        dump_to_file("ruc-voc-0-inputs.json", table(
-            "inputs", inputs_rows(vehicle_input_raw.get("road_and_detour", {}))))
-        dump_to_file("ruc-voc-2a-vehicle_voc.json", table(
-            "vehicle_voc", vehicle_rows(results, summaryOfVOC, vehicle_info)))
-    return [summaryOfVOC, final_results]
+    if tables is not None:
+        tables["inputs"] = table("inputs", inputs_rows(vehicle_input_raw.get("road_and_detour", {})))
+        tables["vehicle_voc"] = table("vehicle_voc", vehicle_rows(results, summaryOfVOC, vehicle_info))
+    return summaryOfVOC

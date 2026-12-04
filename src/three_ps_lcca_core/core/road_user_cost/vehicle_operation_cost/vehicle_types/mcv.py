@@ -71,7 +71,7 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
         UPD: float = 77.7233 + 5.8915 * V
 
         # Fixed costs
-        FXC_ET: float = 1238.28 / UPD
+        FXC_ET: float = 1238.26 / UPD
         FXC_IT: float = 1479.30 / UPD
 
         # Depreciation costs

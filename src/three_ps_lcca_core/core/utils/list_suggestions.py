@@ -2,7 +2,6 @@
 from ..road_user_cost.carriage_width_info.carriagewayStandards import (
     CarriagewayStandards,
 )
-from ..road_user_cost.vehicle_operation_cost.utils import constants as v_const
 from .. import standard_keys as c
 
 

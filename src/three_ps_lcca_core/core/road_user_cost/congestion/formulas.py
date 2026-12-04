@@ -14,7 +14,7 @@ def _cap_between_one_and_two(results: dict) -> dict:
 # --------------------------------------------------------
 
 
-def time_congestion_factors(lane_type: str, vc: float) -> dict:
+def time_congestion_factors(lane_type: str, vc: float, cap: bool = True) -> dict:
     if type(vc) not in [int, float]:
         raise ValueError(
             f"Volume to capacity ratio 'vc' must be a number, got {type(vc)} instead.")
@@ -89,13 +89,13 @@ def time_congestion_factors(lane_type: str, vc: float) -> dict:
         raise ValueError(f"Unknown lane type. Use {c.SL}, {c.IL}, {c.L2}, {c.L4}, {c.L6}, {c.L8}, {c.EW}.")
 
 
-    return _cap_between_one_and_two(results)
+    return _cap_between_one_and_two(results) if cap else results
 
 
 # --------------------------------------------------------
 # Table 11 – Distance-Related Congestion Factors
 # --------------------------------------------------------
-def distance_congestion_factors(lane_type: str, vc: float) -> dict:
+def distance_congestion_factors(lane_type: str, vc: float, cap: bool = True) -> dict:
     if type(vc) not in [int, float]:
         raise ValueError(f"'vc' must be numeric, got {type(vc)}")
 
@@ -168,4 +168,4 @@ def distance_congestion_factors(lane_type: str, vc: float) -> dict:
     else:
         raise ValueError(f"Unknown lane type. Use {c.SL}, {c.IL}, {c.L2}, {c.L4}, {c.L6}, {c.L8}, {c.EW}.")
 
-    return _cap_between_one_and_two(results)
+    return _cap_between_one_and_two(results) if cap else results
