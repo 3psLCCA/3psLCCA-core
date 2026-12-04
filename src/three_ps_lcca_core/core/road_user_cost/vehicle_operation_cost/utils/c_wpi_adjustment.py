@@ -94,6 +94,15 @@ class VOCPostProcessor:
                 c.ET: (ratio[c.PETROL] * p_et * p_mult) + (ratio[c.DIESEL] * d_et * d_mult),
                 c.UNIT: "Rs/km",
                 c.iHTC: True,
+                "WPI_Debugger": {
+                    "base_it": ratio[c.PETROL] * p_it + ratio[c.DIESEL] * d_it,
+                    "base_et": ratio[c.PETROL] * p_et + ratio[c.DIESEL] * d_et,
+                    "petrol_ratio": ratio[c.PETROL],
+                    "diesel_ratio": ratio[c.DIESEL],
+                    "petrol_multiplier": p_mult,
+                    "diesel_multiplier": d_mult,
+                    "path": f"WPI['{vt}']['petrol'] / WPI['{vt}']['diesel']",
+                },
             }
 
             for oil in [c.ENGINE_OIL, c.OTHER_OIL, c.GREASE]:

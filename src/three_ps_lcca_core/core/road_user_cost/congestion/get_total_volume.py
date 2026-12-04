@@ -1,5 +1,6 @@
 from ... import standard_keys as c
 from ...utils.dump_to_file import dump_to_file
+from ..vehicle_operation_cost.report import table, r
 
 def calculate_total_pcu(vehicle_data, debug=True):
     """
@@ -11,7 +12,7 @@ def calculate_total_pcu(vehicle_data, debug=True):
     vehicle_data : dict
         Vehicle type -> {"vehicles_per_day": count}
     debug : bool
-        If True, prints debug info in JSON format.
+        If True, dumps the PCU table to the debug folder.
 
     Returns
     -------
@@ -40,11 +41,8 @@ def calculate_total_pcu(vehicle_data, debug=True):
         "hand_cart":         (2.0, 3.0)
     }
     
-    debug_data = {}  # Collect debug info
-
     # 1️⃣ Calculate total vehicles to compute composition
     total_vehicles = sum(v.get("vehicles_per_day", 0) for v in vehicle_data.values())
-    debug_data["total_vehicles"] = total_vehicles
 
     if total_vehicles == 0:
         return {
@@ -57,11 +55,9 @@ def calculate_total_pcu(vehicle_data, debug=True):
     traffic_composition = {}
     for vt, v in vehicle_data.items():
         traffic_composition[vt] = (v.get("vehicles_per_day", 0) / total_vehicles) * 100
-    debug_data["traffic_composition"] = traffic_composition
 
     # 3️⃣ Calculate PCU factors based on composition
     pcu_values = {}
-    pcu_calc_steps = {}  # detailed calculation steps
     for vt, percent in traffic_composition.items():
         percent = float(percent)
         if vt not in pcu_table:
@@ -75,24 +71,15 @@ def calculate_total_pcu(vehicle_data, debug=True):
             pcu = pcu_10
         pcu = round(pcu, 2)
         pcu_values[vt] = pcu
-        pcu_calc_steps[vt] = {
-            "percent": percent,
-            "pcu_5": pcu_5,
-            "pcu_10": pcu_10,
-            "calculated_pcu": pcu
-        }
-    debug_data["pcu_calculation"] = pcu_calc_steps
 
     # 4️⃣ Compute total daily PCU
     total_daily_pcu = sum(
         v.get("vehicles_per_day", 0) * pcu_values.get(vt, 0)
         for vt, v in vehicle_data.items()
     )
-    debug_data["total_daily_pcu_raw"] = total_daily_pcu
 
     # 5️⃣ Compute PCU per hour (assuming uniform distribution over 24 hours)
     total_pcu_per_hour = total_daily_pcu / 24
-    debug_data["total_pcu_per_hour_raw"] = total_pcu_per_hour
 
     # Round results
     total_daily_pcu = round(total_daily_pcu, 2)
@@ -105,7 +92,19 @@ def calculate_total_pcu(vehicle_data, debug=True):
     }
 
     if debug:
- 
-        dump_to_file("ruc-congestion-volume-capacity-summary.json", debug_data)
+        rows = [
+            {
+                "Vehicle": vt, "ADT": v.get("vehicles_per_day", 0),
+                "Share_Pct": r(traffic_composition[vt]),
+                "PCU_5": pcu_table[vt][0], "PCU_10": pcu_table[vt][1], "PCU": pcu_values[vt],
+                "Daily_PCU": r(v.get("vehicles_per_day", 0) * pcu_values[vt]),
+            }
+            for vt, v in vehicle_data.items()
+        ]
+        rows.append({
+            "Vehicle": "Total", "ADT": total_vehicles, "Share_Pct": 100.0,
+            "PCU_5": None, "PCU_10": None, "PCU": None, "Daily_PCU": total_daily_pcu,
+        })
+        dump_to_file("ruc-voc-2b-pcu.json", table("pcu", rows))
         
     return result

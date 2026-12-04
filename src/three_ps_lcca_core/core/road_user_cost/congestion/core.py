@@ -2,6 +2,7 @@ from . import formulas as cf
 from ... import standard_keys as c
 from .get_total_volume import calculate_total_pcu
 from ...utils.dump_to_file import dump_to_file
+from ..vehicle_operation_cost.report import table, r
 from ..carriage_width_info.carriagewayStandards import CarriagewayStandards
 
 
@@ -65,6 +66,8 @@ def calculate_total_adjusted_costs(a, Traffic_Input, debug=False):
         states.append(
             {
                 "id": f"Peak_Hour_{i+1}",
+                "hrs": 1,
+                "hourly_pcu": hourly_pcu_vol,
                 "vc_cal": vc_cal,
                 "vc_considered": vc_considered,
                 "share": hourly_percent,
@@ -84,6 +87,8 @@ def calculate_total_adjusted_costs(a, Traffic_Input, debug=False):
         states.append(
             {
                 "id": "Off_Peak_Period",
+                "hrs": off_peak_duration,
+                "hourly_pcu": off_peak_hourly_pcu,
                 "vc_cal": vc_cal,
                 "vc_considered": vc_considered,
                 "share": off_peak_share_total,
@@ -94,7 +99,7 @@ def calculate_total_adjusted_costs(a, Traffic_Input, debug=False):
     # 4. Aggregation Loop
     total_dist_cost = {c.IT: 0.0, c.ET: 0.0}
     total_time_cost = {c.IT: 0.0, c.ET: 0.0}
-    temporal_breakdown = []
+    state_rows = []  # debug: one row per (state, vehicle)
     input_vehicles = list(vehicle_data.keys())
 
     for state in states:
@@ -108,15 +113,6 @@ def calculate_total_adjusted_costs(a, Traffic_Input, debug=False):
                 lane_type, vc=state["vc_considered"]
             )
             t_factors = cf.time_congestion_factors(lane_type, vc=state["vc_considered"])
-
-        state_result = {
-            "state": state["id"],
-            "v_c_calculated": round(state["vc_cal"], 4),
-            "v_c_considered": round(state["vc_considered"], 4),
-            "traffic_share": state["share"],
-            "free_flow_applied": (not state["is_peak"] and force_free_flow),
-            "vehicle_impacts": {},
-        }
 
         for v_key in input_vehicles:
             formula_key = "buses" if v_key in ["ordinary_buses", "deluxe_buses"] else v_key
@@ -152,18 +148,16 @@ def calculate_total_adjusted_costs(a, Traffic_Input, debug=False):
             total_time_cost[c.ET] += cost_time_et
 
             if debug:
-                state_result["vehicle_impacts"][v_key] = {
-                    "factors": {"dist": round(cd, 4), "time": round(ct, 4)},
-                    "weighted_costs": {
-                        "dist_it": round(cost_dist_it, 2),
-                        "dist_et": round(cost_dist_et, 2),
-                        "time_it": round(cost_time_it, 2),
-                        "time_et": round(cost_time_et, 2),
-                    },
-                }
-
-        if debug:
-            temporal_breakdown.append(state_result)
+                state_rows.append({
+                    "State": state["id"], "Hrs": state["hrs"], "Share": r(state["share"]),
+                    "Hourly_PCU": r(state["hourly_pcu"]),
+                    "VC_Calc": r(state["vc_cal"]), "VC_Used": r(state["vc_considered"]),
+                    "Free_Flow": not state["is_peak"] and force_free_flow,
+                    "Vehicle": v_key, "Eff_Veh": r(share_of_vehicles),
+                    "cd": r(cd), "ct": r(ct),
+                    "Adj_Dist_IT": r(cost_dist_it), "Adj_Dist_ET": r(cost_dist_et),
+                    "Adj_Time_IT": r(cost_time_it), "Adj_Time_ET": r(cost_time_et),
+                })
 
     result = {
         "distance_total": total_dist_cost,
@@ -176,9 +170,13 @@ def calculate_total_adjusted_costs(a, Traffic_Input, debug=False):
     }
 
     if debug:
-        dump_to_file(
-            "ruc-congestion-voc-4-Post_congestion_VOC.json",
-            {"summary": result, "temporal_steps": temporal_breakdown},
-        )
+        dump_to_file("ruc-voc-3-congestion_states_and_voc.json",
+                     table("congestion_states_and_voc", state_rows))
+        dump_to_file("ruc-voc-4-final_voc_per_km.json", table("final_voc_per_km", [{
+            "Dist_IT": r(total_dist_cost[c.IT]), "Dist_ET": r(total_dist_cost[c.ET]),
+            "Time_IT": r(total_time_cost[c.IT]), "Time_ET": r(total_time_cost[c.ET]),
+            "Total_IT": r(result["total"][c.IT]), "Total_ET": r(result["total"][c.ET]),
+            "voc_per_km": r(result["total"][c.ET]),
+        }]))
 
     return result
