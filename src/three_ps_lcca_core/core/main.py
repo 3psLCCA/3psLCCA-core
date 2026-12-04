@@ -1,11 +1,39 @@
 from .road_user_cost.main import calculate_road_user_costs
 from .stage_cost.stage_cost import StageCostCalculator
+from .utils.cash_flow import build_cash_flow
+from .utils.clash_detector import mark_clashes, durations_from_inputs
 from .utils.dump_to_file import dump_to_file
 from .utils.list_suggestions import get_IRC_standard_suggestions
 from .utils.input_validator import ironclad_validator
 from three_ps_lcca_core.inputs.input import InputMetaData
 from three_ps_lcca_core.inputs.input_global import InputGlobalMetaData
 from three_ps_lcca_core.inputs.wpi import WPIMetaData
+import math
+
+CONSTRUCTION_COST_KEYS = [
+    "initial_construction_cost",
+    "initial_carbon_emissions_cost",
+    "superstructure_construction_cost",
+    "total_scrap_value",  # any sign: the GUI sends it negative
+]
+
+
+def check_construction_costs(construction_costs):
+    """Each cost must be a finite number; all but scrap value >= 0; superstructure <= initial."""
+    if not isinstance(construction_costs, dict):
+        raise TypeError("construction_costs must be a dict.")
+    for key in CONSTRUCTION_COST_KEYS:
+        if key not in construction_costs:
+            raise KeyError(f"construction_costs is missing '{key}'.")
+        value = construction_costs[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError(f"construction_costs['{key}'] must be a number, got {value!r}")
+        if not math.isfinite(value):
+            raise ValueError(f"construction_costs['{key}'] must be a finite number, got {value}")
+        if key != "total_scrap_value" and value < 0:
+            raise ValueError(f"construction_costs['{key}'] must be >= 0, got {value}")
+    if construction_costs["superstructure_construction_cost"] > construction_costs["initial_construction_cost"]:
+        raise ValueError("superstructure_construction_cost cannot exceed initial_construction_cost.")
 
 
 def run_full_lcc_analysis(input_data, construction_costs, wpi=None, debug=False):
@@ -37,6 +65,8 @@ def run_full_lcc_analysis(input_data, construction_costs, wpi=None, debug=False)
         gp = input_data.get("general_parameters")
         if gp is None:
             raise ValueError("Missing 'general_parameters' block.")
+        if not isinstance(gp, dict):
+            raise TypeError("'general_parameters' must be a dict.")
 
         is_global = gp.get("use_global_road_user_calculations")
 
@@ -69,6 +99,8 @@ def run_full_lcc_analysis(input_data, construction_costs, wpi=None, debug=False)
         raise TypeError("wpi must be a dict or WPIMetaData instance.")
     # wpi=None is valid: when is_global=True, eval_wpi=False so wpi is never inspected;
     # when is_global=False, eval_wpi=True and the validator will raise if wpi is required but absent.
+
+    check_construction_costs(construction_costs)
 
     # --- 3b. Dump all normalised inputs for debugging ---
     if debug:
@@ -122,7 +154,7 @@ def run_full_lcc_analysis(input_data, construction_costs, wpi=None, debug=False)
     # --- 7. Initialize and Run LCC Calculations ---
     stage_calc = StageCostCalculator(stage_params, construction_costs, debug)
 
-    return {
+    results = {
         "initial_stage": stage_calc.initial_cost_calculator(),
         "use_stage": stage_calc.use_stage_cost_calculator(),
         "reconstruction": stage_calc.reconstruction(),
@@ -130,3 +162,19 @@ def run_full_lcc_analysis(input_data, construction_costs, wpi=None, debug=False)
         "warnings": validation_report["warnings"],
         "notes": validation_report["info"],
     }
+    # year from base (year 0) -> {pwf, inflation_factor, components: {item: cost per event at base-year prices}}
+    results["cash_flow"] = build_cash_flow(stage_params, results)
+    if debug:
+        # inputs: the stage parameters the timeline's frequencies and durations come from
+        # timeline: original components per year, plus the clash check (clash_detected,
+        # clashing_components, recommended_components); results["cash_flow"] is not changed
+        durations = durations_from_inputs(stage_params)
+        dump_to_file(
+            "stage_costs_5-cash-flow_timeline.json",
+            {
+                "durations": durations,
+                "inputs": stage_params,
+                "timeline": mark_clashes(results["cash_flow"], durations),
+            },
+        )
+    return results

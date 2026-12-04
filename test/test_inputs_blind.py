@@ -1,0 +1,777 @@
+"""Blind, black-box robustness tests for run_full_lcc_analysis.
+
+Every case starts from a deep copy of the example inputs (examples.from_dict.Input /
+Input_global), applies one or more mutations and checks one of three expectations:
+
+  OK      -> must run and return finite numbers + a sane cash_flow
+  RAISE   -> must raise a clear ValueError / TypeError / KeyError
+  EITHER  -> may raise a clear exception, but must never return NaN/inf or insane years
+
+Run with:  PYTHONPATH=src python -m pytest test/test_inputs_blind.py -q -p no:cacheprovider -rf
+"""
+
+import copy
+import math
+import threading
+
+import pytest
+
+from three_ps_lcca_core.core.main import run_full_lcc_analysis
+from examples.from_dict.Input import Input
+from examples.from_dict.Input_global import Input_global
+from examples.from_dict.wpi import wpi as WPI
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+OK, RAISE, EITHER = "ok", "raise", "either"
+CLEAR_ERRORS = (ValueError, TypeError, KeyError)
+TIMEOUT_S = 90
+
+CC = {
+    "initial_construction_cost": 12843979.44,
+    "initial_carbon_emissions_cost": 2065434.91,
+    "superstructure_construction_cost": 9356038.92,
+    "total_scrap_value": 2164095.02,
+}
+
+BASES = {"L": Input, "G": Input_global}
+
+GP = ("general_parameters",)
+TR = ("traffic_and_road_data",)
+VD = TR + ("vehicle_data",)
+AI = TR + ("additional_inputs",)
+SEV = TR + ("accident_severity_distribution",)
+MSP = ("maintenance_and_stage_parameters",)
+USC = MSP + ("use_stage_cost",)
+RI = USC + ("routine", "inspection")
+RM = USC + ("routine", "maintenance")
+MI = USC + ("major", "inspection")
+MR = USC + ("major", "repair")
+BJ = USC + ("replacement_costs_for_bearing_and_expansion_joint",)
+EOL = MSP + ("end_of_life_stage_costs", "demolition_and_disposal")
+RUC = ("daily_road_user_cost_with_vehicular_emissions",)
+REHAB = "interval_for_repair_and_rehabitation_in_years"
+
+
+class _Del:
+    def __repr__(self):
+        return "DEL"
+
+
+DEL = _Del()
+
+
+class Rename:
+    def __init__(self, new):
+        self.new = new
+
+
+def apply(d, path, value):
+    """Set / delete / rename d[path]. Path may address a dict key or list index."""
+    *parents, last = path
+    node = d
+    for p in parents:
+        node = node[p]
+    if value is DEL:
+        del node[last]
+    elif isinstance(value, Rename):
+        node[value.new] = node.pop(last)
+    else:
+        node[last] = value
+
+
+def build(base, muts=()):
+    data = copy.deepcopy(BASES[base]) if isinstance(base, str) else copy.deepcopy(base)
+    for path, value in muts:
+        apply(data, path, value)
+    return data
+
+
+def call(inp, cc="default", wpi="default", debug=False, timeout=TIMEOUT_S):
+    """Call the engine in a daemon thread so a hang fails instead of blocking the suite."""
+    cc = copy.deepcopy(CC) if isinstance(cc, str) and cc == "default" else cc
+    w = copy.deepcopy(WPI) if wpi == "default" else wpi
+    box = {}
+
+    def target():
+        try:
+            box["result"] = run_full_lcc_analysis(inp, cc, wpi=w, debug=debug)
+        except BaseException as e:  # noqa: BLE001
+            box["error"] = e
+
+    t = threading.Thread(target=target, daemon=True)
+    t.start()
+    t.join(timeout)
+    if t.is_alive():
+        pytest.fail(f"HANG: engine did not return within {timeout}s")
+    if "error" in box:
+        raise box["error"]
+    return box["result"]
+
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def walk_numbers(obj, path="results"):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            yield from walk_numbers(v, f"{path}[{k!r}]")
+    elif isinstance(obj, (list, tuple)):
+        for i, v in enumerate(obj):
+            yield from walk_numbers(v, f"{path}[{i}]")
+    elif _is_num(obj):
+        yield path, obj
+
+
+def analysis_period_of(inp):
+    try:
+        ap = inp["general_parameters"]["analysis_period_years"]
+        return float(ap) if _is_num(ap) and math.isfinite(ap) else None
+    except Exception:
+        return None
+
+
+def assert_sane(results, inp):
+    assert isinstance(results, dict), f"result is {type(results).__name__}, not dict"
+    bad = [(p, v) for p, v in walk_numbers(results) if not math.isfinite(v)]
+    assert not bad, f"non-finite values: {bad[:5]}"
+    assert "cash_flow" in results, "results has no cash_flow"
+    cf = results["cash_flow"]
+    assert isinstance(cf, dict) and cf, "cash_flow empty / not a dict"
+    ap = analysis_period_of(inp)
+    for k, entry in cf.items():
+        y = float(k)
+        assert math.isfinite(y), f"non-finite cash_flow year {k!r}"
+        assert y >= -1e-9, f"cash_flow year {k!r} < 0"
+        if ap is not None:
+            assert y <= ap + 1e-6, f"cash_flow year {k!r} > analysis period {ap}"
+        assert isinstance(entry, dict), f"cash_flow[{k!r}] not a dict"
+        if "clash_detected" in entry:
+            assert isinstance(entry["clash_detected"], bool)
+        for name in ("pwf", "inflation_factor"):
+            if name in entry:
+                assert _is_num(entry[name]) and math.isfinite(entry[name]), f"{name} bad at {k!r}"
+        for c, v in (entry.get("components") or {}).items():
+            assert _is_num(v) and math.isfinite(v), f"component {c} at {k!r} = {v!r}"
+    return results
+
+
+def check(expect, inp, **kw):
+    if expect == RAISE:
+        with pytest.raises(CLEAR_ERRORS):
+            call(inp, **kw)
+    elif expect == OK:
+        assert_sane(call(inp, **kw), inp)
+    else:  # EITHER
+        try:
+            res = call(inp, **kw)
+        except CLEAR_ERRORS + (OverflowError,):
+            return
+        assert_sane(res, inp)
+
+
+def case(id_, base, muts, expect, **kw):
+    return pytest.param(base, muts, expect, kw, id=id_)
+
+
+NAN, INF = float("nan"), float("inf")
+
+
+# ---------------------------------------------------------------------------
+# 0. Baselines
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("base", ["L", "G"])
+def test_baseline_runs_and_is_sane(base):
+    inp = build(base)
+    assert_sane(call(inp), inp)
+
+
+@pytest.mark.parametrize("base", ["L", "G"])
+def test_input_dict_not_mutated(base):
+    # ASSUMPTION: the engine must not modify the caller's input dict
+    inp = build(base)
+    snap = copy.deepcopy(inp)
+    call(inp)
+    assert inp == snap
+
+
+@pytest.mark.parametrize("base", ["L", "G"])
+def test_deterministic(base):
+    r1 = call(build(base))
+    r2 = call(build(base))
+    assert r1 == r2
+
+
+@pytest.mark.parametrize("bad", [None, {}, [], "Input", 42], ids=["None", "empty", "list", "str", "int"])
+def test_whole_input_garbage(bad):
+    with pytest.raises(CLEAR_ERRORS):
+        call(bad)
+
+
+# ---------------------------------------------------------------------------
+# 1. Spelling / missing / extra keys
+# ---------------------------------------------------------------------------
+
+SPELLING = [
+    case("L-misspell-construction_period_month", "L",
+         [(GP + ("construction_period_months",), Rename("construction_period_month"))], RAISE),
+    case("G-misspell-construction_period_month", "G",
+         [(GP + ("construction_period_months",), Rename("construction_period_month"))], RAISE),
+    case("L-misspell-servce_life_years", "L",
+         [(GP + ("service_life_years",), Rename("servce_life_years"))], RAISE),
+    case("G-misspell-servce_life_years", "G",
+         [(GP + ("service_life_years",), Rename("servce_life_years"))], RAISE),
+    # ASSUMPTION: the correct English spelling is NOT an accepted alias -> missing key -> raise
+    case("L-repair-rehabilitation-spelling", "L", [(MR + (REHAB,), Rename(
+        "interval_for_repair_and_rehabilitation_in_years"))], RAISE),
+    case("L-major-inspection-rehabilitation-spelling", "L", [(MI + (REHAB,), Rename(
+        "interval_for_repair_and_rehabilitation_in_years"))], RAISE),
+    case("L-wrong-case-Service_Life_Years", "L",
+         [(GP + ("service_life_years",), Rename("Service_Life_Years"))], RAISE),
+    case("G-wrong-case-General_Parameters", "G", [(GP, Rename("General_Parameters"))], RAISE),
+    case("L-wrong-case-vehicle-Small_Cars", "L", [(VD + ("small_cars",), Rename("Small_Cars"))], RAISE),
+    case("L-misspell-vehicles_per_days", "L",
+         [(VD + ("big_cars", "vehicles_per_day"), Rename("vehicles_per_days"))], RAISE),
+    case("G-misspell-total_daily_RUC", "G", [(RUC + ("total_daily_ruc",), Rename("total_daily_RUC"))], RAISE),
+    case("L-misspell-severity-fatall", "L", [(SEV + ("fatal",), Rename("fatall"))], RAISE),
+    case("L-misspell-end_of_life_stage_cost", "L",
+         [(MSP + ("end_of_life_stage_costs",), Rename("end_of_life_stage_cost"))], RAISE),
+    case("L-misspell-bearing-block", "L",
+         [(BJ, Rename("replacement_cost_for_bearing_and_expansion_joint"))], RAISE),
+    # ASSUMPTION: unknown extra keys are ignored (possibly with a warning)
+    case("L-extra-top-level-key", "L", [(("zzz_unknown",), {"a": 1})], OK),
+    case("G-extra-general-key", "G", [(GP + ("colour",), "blue")], RAISE),  # unknown keys are rejected (catches misspellings)
+    case("L-extra-additional-input-key", "L", [(AI + ("lane_count",), 4)], RAISE),  # unknown keys are rejected (catches misspellings)
+    case("L-extra-key-in-repair", "L", [(MR + ("contractor",), "ACME")], RAISE),  # unknown keys are rejected (catches misspellings)
+]
+
+MISSING_BLOCKS = [
+    case("L-missing-general_parameters", "L", [(GP, DEL)], RAISE),
+    case("G-missing-general_parameters", "G", [(GP, DEL)], RAISE),
+    case("L-missing-maintenance_block", "L", [(MSP, DEL)], RAISE),
+    case("G-missing-maintenance_block", "G", [(MSP, DEL)], RAISE),
+    case("L-missing-use_stage_cost", "L", [(USC, DEL)], RAISE),
+    case("L-missing-end_of_life", "L", [(MSP + ("end_of_life_stage_costs",), DEL)], RAISE),
+    case("L-missing-routine", "L", [(USC + ("routine",), DEL)], RAISE),
+    case("L-missing-major", "L", [(USC + ("major",), DEL)], RAISE),
+    case("G-missing-bearing-block", "G", [(BJ, DEL)], RAISE),
+    case("L-missing-routine-inspection", "L", [(RI, DEL)], RAISE),
+    case("L-missing-major-repair", "L", [(MR, DEL)], RAISE),
+    case("L-missing-demolition", "L", [(EOL, DEL)], RAISE),
+    case("L-missing-traffic-block", "L", [(TR, DEL)], RAISE),
+    case("L-missing-vehicle_data", "L", [(VD, DEL)], RAISE),
+    case("L-missing-additional_inputs", "L", [(AI, DEL)], RAISE),
+    case("L-missing-severity", "L", [(SEV, DEL)], RAISE),
+    case("G-missing-daily-ruc-block", "G", [(RUC, DEL)], RAISE),
+    case("G-missing-total_carbon_emission", "G", [(RUC + ("total_carbon_emission",), DEL)], RAISE),
+    case("G-missing-total_emission_kgCO2e", "G",
+         [(RUC + ("total_carbon_emission", "total_emission_kgCO2e"), DEL)], RAISE),
+    case("G-missing-total_daily_ruc", "G", [(RUC + ("total_daily_ruc",), DEL)], RAISE),
+    case("L-block-is-None-use_stage_cost", "L", [(USC, None)], RAISE),
+    case("L-block-is-list-vehicle_data", "L", [(VD, [])], RAISE),
+    case("G-block-is-string-general", "G", [(GP, "general")], RAISE),
+]
+
+
+@pytest.mark.parametrize("base,muts,expect,kw", SPELLING + MISSING_BLOCKS)
+def test_spelling_and_blocks(base, muts, expect, kw):
+    check(expect, build(base, muts), **kw)
+
+
+def _leaves(d, prefix=()):
+    for k, v in d.items():
+        if isinstance(v, dict):
+            yield from _leaves(v, prefix + (k,))
+        else:
+            yield prefix + (k,)
+
+
+GP_KEYS = list(Input["general_parameters"])
+MAINT_LEAVES = list(_leaves(Input["maintenance_and_stage_parameters"], MSP))
+AI_KEYS = list(Input["traffic_and_road_data"]["additional_inputs"])
+
+
+@pytest.mark.parametrize("base", ["L", "G"])
+@pytest.mark.parametrize("key", GP_KEYS)
+def test_missing_general_parameter(base, key):
+    # ASSUMPTION: every general parameter is required (including the mode flag)
+    check(RAISE, build(base, [(GP + (key,), DEL)]))
+
+
+@pytest.mark.parametrize("path", MAINT_LEAVES, ids=["/".join(p[2:]) for p in MAINT_LEAVES])
+def test_missing_maintenance_leaf(path):
+    # ASSUMPTION: every key shown in the example maintenance block is required
+    check(RAISE, build("L", [(path, DEL)]))
+
+
+@pytest.mark.parametrize("key", AI_KEYS)
+def test_missing_additional_input(key):
+    # ASSUMPTION: every additional_inputs key in the example is required
+    check(RAISE, build("L", [(AI + (key,), DEL)]))
+
+
+@pytest.mark.parametrize("key", ["vehicles_per_day", "carbon_emissions_kgCO2e_per_km", "accident_percentage"])
+def test_missing_vehicle_field(key):
+    check(RAISE, build("L", [(VD + ("small_cars", key), DEL)]))
+
+
+def test_missing_pwr_on_hcv():
+    # ASSUMPTION: pwr is required for hcv/mcv
+    check(RAISE, build("L", [(VD + ("hcv", "pwr"), DEL)]))
+
+
+# ---------------------------------------------------------------------------
+# 2. Types in general parameters
+# ---------------------------------------------------------------------------
+
+NUMERIC_GP = [k for k in GP_KEYS if k != "use_global_road_user_calculations"]
+BAD_TYPES = {
+    "str": "18", "None": None, "list": [5], "dict": {"v": 5}, "bool": True,
+    "nan": NAN, "inf": INF, "-inf": -INF,
+}
+
+
+@pytest.mark.parametrize("base", ["L", "G"])
+@pytest.mark.parametrize("bad", list(BAD_TYPES), ids=list(BAD_TYPES))
+@pytest.mark.parametrize("key", NUMERIC_GP)
+def test_general_param_bad_type(base, key, bad):
+    # ASSUMPTION: strict typing; numeric strings are not coerced, bools are not numbers,
+    # NaN/inf never accepted
+    check(RAISE, build(base, [(GP + (key,), BAD_TYPES[bad])]))
+
+
+@pytest.mark.parametrize("base", ["L", "G"])
+@pytest.mark.parametrize("val", [None, "true", "True", 1, 0, "False", [True]],
+                         ids=["None", "str-true", "str-True", "int-1", "int-0", "str-False", "list"])
+def test_use_global_flag_bad_type(base, val):
+    # ASSUMPTION: the mode flag must be a real bool
+    check(RAISE, build(base, [(GP + ("use_global_road_user_calculations",), val)]))
+
+
+# ---------------------------------------------------------------------------
+# 3. Value ranges in general parameters
+# ---------------------------------------------------------------------------
+
+GP_VALUES = [
+    case("service_life-0", "L", [(GP + ("service_life_years",), 0)], RAISE),
+    case("service_life-neg", "G", [(GP + ("service_life_years",), -10)], RAISE),
+    case("analysis_period-0", "L", [(GP + ("analysis_period_years",), 0)], RAISE),
+    case("analysis_period-neg", "G", [(GP + ("analysis_period_years",), -150)], RAISE),
+    # ASSUMPTION: a bridge cannot be built in zero time
+    case("construction-0", "L", [(GP + ("construction_period_months",), 0)], RAISE),
+    case("construction-neg", "G", [(GP + ("construction_period_months",), -3)], RAISE),
+    case("working_days-0", "L", [(GP + ("working_days_per_month",), 0)], RAISE),
+    case("working_days-neg", "G", [(GP + ("working_days_per_month",), -26)], RAISE),
+    # ASSUMPTION: more working days than days in a month is invalid
+    case("working_days-gt-days_per_month", "L", [(GP + ("working_days_per_month",), 31)], RAISE),
+    case("days_per_month-0", "L", [(GP + ("days_per_month",), 0)], RAISE),
+    case("days_per_month-neg", "G", [(GP + ("days_per_month",), -30)], RAISE),
+    # ASSUMPTION: a month cannot have more than 31 days
+    case("days_per_month-45", "G", [(GP + ("days_per_month",), 45), (GP + ("working_days_per_month",), 26)], RAISE),
+    case("currency-0", "L", [(GP + ("currency_conversion",), 0)], RAISE),
+    case("currency-neg", "G", [(GP + ("currency_conversion",), -88.73)], RAISE),
+    case("scc-0", "L", [(GP + ("social_cost_of_carbon_per_mtco2e",), 0)], OK),
+    case("scc-neg", "G", [(GP + ("social_cost_of_carbon_per_mtco2e",), -86.4)], RAISE),
+    case("scc-tiny", "G", [(GP + ("social_cost_of_carbon_per_mtco2e",), 1e-12)], OK),
+    case("days_per_month-28-float", "L", [(GP + ("days_per_month",), 28.5), (GP + ("working_days_per_month",), 20)], OK),
+    case("working_days-float", "G", [(GP + ("working_days_per_month",), 25.5)], OK),
+    # rates
+    case("discount-eq-inflation", "L", [(GP + ("discount_rate_percent",), 5.15)], OK),
+    case("discount-eq-inflation-G", "G", [(GP + ("inflation_rate_percent",), 6.7)], OK),
+    case("discount-0", "G", [(GP + ("discount_rate_percent",), 0)], OK),
+    case("all-rates-0", "L", [(GP + ("discount_rate_percent",), 0), (GP + ("inflation_rate_percent",), 0),
+                              (GP + ("interest_rate_percent",), 0)], OK),
+    # ASSUMPTION: negative nominal discount rate may be rejected, but must not yield inf/NaN
+    case("discount-neg-5", "G", [(GP + ("discount_rate_percent",), -5)], EITHER),
+    case("discount-minus-100", "L", [(GP + ("discount_rate_percent",), -100)], RAISE),
+    case("discount-minus-150", "G", [(GP + ("discount_rate_percent",), -150)], RAISE),
+    case("inflation-minus-100", "G", [(GP + ("inflation_rate_percent",), -100)], EITHER),
+    case("inflation-neg-deflation", "L", [(GP + ("inflation_rate_percent",), -2)], RAISE),  # engine rejects negative rates (deflation not supported)
+    case("interest-neg", "G", [(GP + ("interest_rate_percent",), -3)], EITHER),
+    case("discount-100", "L", [(GP + ("discount_rate_percent",), 100)], OK),
+    case("discount-500", "G", [(GP + ("discount_rate_percent",), 500)], OK),
+    case("inflation-100", "G", [(GP + ("inflation_rate_percent",), 100)], EITHER),
+    case("interest-250", "L", [(GP + ("interest_rate_percent",), 250)], OK),
+    case("discount-tiny", "G", [(GP + ("discount_rate_percent",), 1e-12)], OK),
+    case("discount-huge-1e308", "G", [(GP + ("discount_rate_percent",), 1e308)], EITHER),
+    case("investment_ratio-0", "L", [(GP + ("investment_ratio",), 0)], OK),
+    case("investment_ratio-1", "G", [(GP + ("investment_ratio",), 1)], OK),
+    case("investment_ratio-neg", "L", [(GP + ("investment_ratio",), -0.1)], RAISE),
+    case("investment_ratio-1.5", "G", [(GP + ("investment_ratio",), 1.5)], RAISE),
+    case("investment_ratio-50-as-percent", "L", [(GP + ("investment_ratio",), 50)], RAISE),
+]
+
+
+@pytest.mark.parametrize("base,muts,expect,kw", GP_VALUES)
+def test_general_param_values(base, muts, expect, kw):
+    check(expect, build(base, muts), **kw)
+
+
+# ---------------------------------------------------------------------------
+# 4. Timeline / overlap stress
+# ---------------------------------------------------------------------------
+
+def gp(**kv):
+    return [(GP + (k,), v) for k, v in kv.items()]
+
+
+def every_year(base):
+    return [(RI + ("interval_in_years",), 1), (RM + ("interval_in_years",), 1),
+            (MI + (REHAB,), 1), (MR + (REHAB,), 1), (BJ + ("interval_of_replacement_in_years",), 1)]
+
+
+TIMELINE = [
+    case("L-service_eq_analysis", "L", gp(service_life_years=150, analysis_period_years=150), OK),
+    case("G-service_eq_analysis", "G", gp(service_life_years=150, analysis_period_years=150), OK),
+    case("L-service_gt_analysis", "L", gp(service_life_years=200, analysis_period_years=150), OK),
+    case("G-analysis_not_multiple", "G", gp(service_life_years=40, analysis_period_years=150), OK),
+    case("L-analysis_not_multiple-7-of-50", "L", gp(service_life_years=7, analysis_period_years=50), OK),
+    case("G-service1-construction12", "G", gp(service_life_years=1, analysis_period_years=10,
+                                              construction_period_months=12), OK),
+    case("L-service1-construction12", "L", gp(service_life_years=1, analysis_period_years=10,
+                                              construction_period_months=12), OK),
+    case("G-service1-construction18", "G", gp(service_life_years=1, analysis_period_years=10,
+                                              construction_period_months=18), OK),
+    case("L-service1-construction18", "L", gp(service_life_years=1, analysis_period_years=10,
+                                              construction_period_months=18), OK),
+    case("G-construction_eq_service_life", "G", gp(service_life_years=10, analysis_period_years=60,
+                                                   construction_period_months=120), OK),
+    case("G-construction_gt_service_life", "G", gp(service_life_years=10, analysis_period_years=60,
+                                                   construction_period_months=150), OK),
+    # ASSUMPTION: construction lasting the entire analysis period is degenerate: either reject or stay sane
+    case("G-construction_eq_analysis", "G", gp(construction_period_months=150 * 12), EITHER),
+    # ASSUMPTION: construction longer than the analysis period is invalid
+    case("G-construction_gt_analysis", "G", gp(construction_period_months=151 * 12), RAISE),
+    case("L-analysis1-construction18", "L", gp(analysis_period_years=1, construction_period_months=18,
+                                               service_life_years=1), RAISE),
+    case("G-analysis_period_1", "G", gp(analysis_period_years=1, service_life_years=1,
+                                        construction_period_months=1), OK),
+    case("G-construction-fractional-0.1-month", "G", gp(construction_period_months=0.1), OK),
+    case("G-construction-1e-12", "G", gp(construction_period_months=1e-12), EITHER),
+    case("G-service_life-fractional-10.5", "G", gp(service_life_years=10.5, analysis_period_years=50), OK),
+    case("G-analysis-fractional-50.5", "G", gp(service_life_years=10, analysis_period_years=50.5), OK),
+    case("G-service_life-0.5", "G", gp(service_life_years=0.5, analysis_period_years=5,
+                                       construction_period_months=1), EITHER),
+    case("G-long-analysis-1000y", "G", gp(service_life_years=30, analysis_period_years=1000), OK),
+    case("G-service-life-huge-1e308", "G", gp(service_life_years=1e308), EITHER),
+    case("G-analysis-huge-1e9", "G", gp(analysis_period_years=1e9), EITHER),
+    case("L-everything-every-year", "L", every_year("L"), OK),
+    case("G-everything-every-year-service5", "G", every_year("G") + gp(service_life_years=5, analysis_period_years=30), OK),
+    # repair / bearing durations longer than intervals
+    case("G-repair_duration_gt_interval", "G", [(MR + (REHAB,), 2), (MR + ("repairs_duration_months",), 36)], OK),
+    case("L-repair_duration_gt_interval", "L", [(MR + (REHAB,), 1), (MR + ("repairs_duration_months",), 18)], OK),
+    case("G-repair_duration_gt_service_life", "G", [(MR + ("repairs_duration_months",), 1200)], OK),
+    case("G-bearing_duration_gt_interval", "G", [(BJ + ("interval_of_replacement_in_years",), 1),
+                                                 (BJ + ("duration_of_replacement_in_days",), 500)], OK),
+    case("L-bearing_duration_gt_interval", "L", [(BJ + ("interval_of_replacement_in_years",), 1),
+                                                 (BJ + ("duration_of_replacement_in_days",), 400)], OK),
+    case("G-demolition_gt_service_life", "G", gp(service_life_years=10, analysis_period_years=60) +
+         [(EOL + ("duration_for_demolition_and_disposal_in_months",), 200)], OK),
+    case("G-demolition_plus_construction_gt_service", "G",
+         gp(service_life_years=10, analysis_period_years=60, construction_period_months=80) +
+         [(EOL + ("duration_for_demolition_and_disposal_in_months",), 60)], OK),
+    case("L-demolition_plus_construction_gt_service", "L",
+         gp(service_life_years=5, analysis_period_years=40, construction_period_months=48) +
+         [(EOL + ("duration_for_demolition_and_disposal_in_months",), 24)], OK),
+    case("G-demolition-duration-0", "G", [(EOL + ("duration_for_demolition_and_disposal_in_months",), 0)], RAISE),  # durations must be > 0
+    case("G-repair-duration-0", "G", [(MR + ("repairs_duration_months",), 0)], RAISE),  # durations must be > 0
+    case("G-bearing-duration-0", "G", [(BJ + ("duration_of_replacement_in_days",), 0)], RAISE),  # durations must be > 0
+    case("G-repair-duration-neg", "G", [(MR + ("repairs_duration_months",), -3)], RAISE),
+    case("G-bearing-duration-neg", "G", [(BJ + ("duration_of_replacement_in_days",), -2)], RAISE),
+    case("G-demolition-duration-neg", "G", [(EOL + ("duration_for_demolition_and_disposal_in_months",), -1)], RAISE),
+    case("G-repair-duration-nan", "G", [(MR + ("repairs_duration_months",), NAN)], RAISE),
+    case("G-bearing-duration-inf", "G", [(BJ + ("duration_of_replacement_in_days",), INF)], RAISE),
+    case("G-demolition-duration-str", "G", [(EOL + ("duration_for_demolition_and_disposal_in_months",), "1")], RAISE),
+]
+
+INTERVAL_PATHS = {
+    "routine_inspection": RI + ("interval_in_years",),
+    "routine_maintenance": RM + ("interval_in_years",),
+    "major_inspection": MI + (REHAB,),
+    "major_repair": MR + (REHAB,),
+    "bearing": BJ + ("interval_of_replacement_in_years",),
+}
+INTERVAL_VALUES = [
+    ("0", 0, RAISE), ("neg", -5, RAISE), ("nan", NAN, RAISE), ("inf", INF, RAISE), ("str", "5", RAISE),
+    ("None", None, RAISE),
+    ("1", 1, OK), ("0.5", 0.5, OK), ("0.3333", 0.3333, OK), ("1e-12", 1e-12, EITHER),
+    ("eq_service_life", "SL", OK), ("gt_service_life", "SL+7", OK), ("gt_analysis", 1000, OK),
+]
+
+for name, path in INTERVAL_PATHS.items():
+    for vid, val, exp in INTERVAL_VALUES:
+        if val == "SL":
+            val = Input_global["general_parameters"]["service_life_years"]
+        elif val == "SL+7":
+            val = Input_global["general_parameters"]["service_life_years"] + 7
+        TIMELINE.append(case(f"G-interval-{name}-{vid}", "G", [(path, val)], exp))
+
+
+@pytest.mark.parametrize("base,muts,expect,kw", TIMELINE)
+def test_timeline(base, muts, expect, kw):
+    check(expect, build(base, muts), **kw)
+
+
+def test_timeline_events_inside_analysis_when_service_short():
+    # with a short service life there must be reconstruction-related entries, all within [0, AP]
+    inp = build("G", gp(service_life_years=10, analysis_period_years=35))
+    res = assert_sane(call(inp), inp)
+    years = sorted(float(k) for k in res["cash_flow"])
+    assert years[0] == 0 and years[-1] <= 35 + 1e-6
+
+
+def test_timeline_fractional_interval_years_unique_and_ordered_parseable():
+    # all cash-flow keys parse as numbers and are unique after parsing
+    inp = build("G", [(RI + ("interval_in_years",), 0.3333)])
+    res = assert_sane(call(inp), inp)
+    ys = [round(float(k), 6) for k in res["cash_flow"]]
+    assert len(ys) == len(set(ys)), "duplicate cash_flow years after parsing"
+
+
+# ---------------------------------------------------------------------------
+# 5. Maintenance percentages
+# ---------------------------------------------------------------------------
+
+PCT_LEAVES = [p for p in MAINT_LEAVES if "percentage" in p[-1]]
+
+
+@pytest.mark.parametrize("val,exp", [(-1, RAISE), (0, OK), (150, OK), ("10", RAISE), (NAN, RAISE), (None, RAISE)],
+                         ids=["neg", "zero", "150pct", "str", "nan", "None"])
+@pytest.mark.parametrize("path", PCT_LEAVES, ids=["/".join(p[2:]) for p in PCT_LEAVES])
+def test_maintenance_percentages(path, val, exp):
+    # ASSUMPTION: percentages >100 are allowed (e.g. repair costing more than the bridge), negatives not
+    check(exp, build("G", [(path, val)]))
+
+
+# ---------------------------------------------------------------------------
+# 6. Traffic (non-global)
+# ---------------------------------------------------------------------------
+
+VEH = list(Input["traffic_and_road_data"]["vehicle_data"])
+
+
+def all_traffic_zero():
+    return [(VD + (v, "vehicles_per_day"), 0) for v in VEH]
+
+
+def peak(vals):
+    return [(AI + ("peak_hour_traffic_percent_per_hour",), vals)]
+
+
+TRAFFIC = [
+    case("adt-all-zero", "L", all_traffic_zero(), OK),
+    case("adt-one-zero", "L", [(VD + ("small_cars", "vehicles_per_day"), 0)], OK),
+    case("adt-float", "L", [(VD + ("small_cars", "vehicles_per_day"), 7271.5)], OK),
+    case("adt-huge", "L", [(VD + ("small_cars", "vehicles_per_day"), 1e9)], EITHER),
+    case("adt-negative", "L", [(VD + ("big_cars", "vehicles_per_day"), -10)], RAISE),
+    case("adt-string", "L", [(VD + ("big_cars", "vehicles_per_day"), "7269")], RAISE),
+    case("adt-None", "L", [(VD + ("big_cars", "vehicles_per_day"), None)], RAISE),
+    case("adt-nan", "L", [(VD + ("big_cars", "vehicles_per_day"), NAN)], RAISE),
+    case("adt-bool", "L", [(VD + ("big_cars", "vehicles_per_day"), True)], RAISE),
+    case("emission-negative", "L", [(VD + ("lcv", "carbon_emissions_kgCO2e_per_km"), -0.3)], RAISE),
+    case("emission-zero-all", "L", [(VD + (v, "carbon_emissions_kgCO2e_per_km"), 0) for v in VEH], OK),
+    case("pwr-zero", "L", [(VD + ("hcv", "pwr"), 0)], RAISE),
+    case("pwr-negative", "L", [(VD + ("mcv", "pwr"), -8)], RAISE),
+    case("pwr-string", "L", [(VD + ("hcv", "pwr"), "7.22")], RAISE),
+    # accident distribution
+    case("accident-sum-not-100", "L", [(VD + ("small_cars", "accident_percentage"), 50)], RAISE),
+    case("accident-all-zero", "L", [(VD + (v, "accident_percentage"), 0) for v in VEH], RAISE),
+    case("accident-negative", "L", [(VD + ("small_cars", "accident_percentage"), -12.18),
+                                    (VD + ("two_wheelers", "accident_percentage"), 74.61 + 24.36)], RAISE),
+    case("accident-one-vehicle-100", "L", [(VD + (v, "accident_percentage"), 0) for v in VEH] +
+         [(VD + ("small_cars", "accident_percentage"), 100)], OK),
+    case("accident-as-fraction", "L", [(VD + (v, "accident_percentage"),
+                                        Input["traffic_and_road_data"]["vehicle_data"][v]["accident_percentage"] / 100)
+                                       for v in VEH], RAISE),
+    case("accident-on-zero-traffic-vehicle", "L", [(VD + ("mcv", "accident_percentage"), 0.59),
+                                                   (VD + ("hcv", "accident_percentage"), 0)], EITHER),
+    case("severity-sum-not-100", "L", [(SEV + ("minor",), 50)], RAISE),
+    case("severity-negative", "L", [(SEV + ("minor",), -25.7), (SEV + ("major",), 61.42 + 51.4)], RAISE),
+    case("severity-missing-key", "L", [(SEV + ("minor",), DEL)], RAISE),
+    case("severity-extra-key", "L", [(SEV + ("catastrophic",), 0)], EITHER),
+    case("severity-as-fraction", "L", [(SEV + ("minor",), 0.257), (SEV + ("major",), 0.6142),
+                                       (SEV + ("fatal",), 0.1288)], RAISE),
+    case("severity-all-fatal", "L", [(SEV + ("minor",), 0), (SEV + ("major",), 0), (SEV + ("fatal",), 100)], OK),
+    # peak hour list
+    case("peak-empty", "L", peak([]), EITHER),
+    case("peak-25-entries", "L", peak([0.01] * 25), RAISE),
+    case("peak-value-gt-1", "L", peak([1.5]), RAISE),
+    case("peak-value-negative", "L", peak([-0.1, 0.1]), RAISE),
+    case("peak-sum-gt-1", "L", peak([0.6, 0.6]), RAISE),
+    case("peak-24-sum-1", "L", peak([1 / 24] * 24), OK),
+    case("peak-24-sum-0.5", "L", peak([0.5 / 24] * 24), RAISE),
+    case("peak-single-1.0", "L", peak([1.0]), OK),
+    case("peak-percent-not-fraction", "L", peak([10, 10]), RAISE),
+    case("peak-string", "L", peak("0.1,0.1"), RAISE),
+    case("peak-None", "L", peak(None), RAISE),
+    case("peak-scalar", "L", peak(0.1), RAISE),
+    case("peak-list-of-str", "L", peak(["0.1", "0.1"]), RAISE),
+    case("peak-nan", "L", peak([NAN]), RAISE),
+    # vehicles
+    case("vehicle-unknown-tractor", "L", [(VD + ("tractor",), {"vehicles_per_day": 10,
+                                                               "carbon_emissions_kgCO2e_per_km": 0.5,
+                                                               "accident_percentage": 0})], RAISE),
+    # ASSUMPTION: a missing vehicle class with zero traffic and zero accidents is equivalent to absent
+    case("vehicle-missing-mcv", "L", [(VD + ("mcv",), DEL)], RAISE),  # every vehicle type is required
+    case("vehicle-missing-small_cars", "L", [(VD + ("small_cars",), DEL)], RAISE),
+    case("vehicle-data-empty", "L", [(VD, {})], OK),  # no vehicles = zero traffic: road user costs skipped
+    case("vehicle-entry-None", "L", [(VD + ("lcv",), None)], RAISE),
+    # additional inputs
+    case("carriageway-unknown-9L", "L", [(AI + ("alternate_road_carriageway",), "9L")], RAISE),
+    case("carriageway-lowercase-2l", "L", [(AI + ("alternate_road_carriageway",), "2l")], RAISE),
+    case("carriageway-None", "L", [(AI + ("alternate_road_carriageway",), None)], RAISE),
+    case("carriageway-int-2", "L", [(AI + ("alternate_road_carriageway",), 2)], RAISE),
+    case("carriage-width-0", "L", [(AI + ("carriage_width_in_m",), 0)], RAISE),
+    case("carriage-width-neg", "L", [(AI + ("carriage_width_in_m",), -8)], RAISE),
+    case("roughness-neg", "L", [(AI + ("road_roughness_mm_per_km",), -2000)], RAISE),
+    case("roughness-0", "L", [(AI + ("road_roughness_mm_per_km",), 0)], EITHER),
+    case("rise-fall-huge", "L", [(AI + ("road_rise_m_per_km",), 1e6), (AI + ("road_fall_m_per_km",), 1e6)], EITHER),
+    case("rise-neg", "L", [(AI + ("road_rise_m_per_km",), -5)], RAISE),
+    case("reroute-0", "L", [(AI + ("additional_reroute_distance_km",), 0)], OK),
+    case("reroute-neg", "L", [(AI + ("additional_reroute_distance_km",), -1)], RAISE),
+    case("travel-time-neg", "L", [(AI + ("additional_travel_time_min",), -0.5)], RAISE),
+    case("reroute-and-time-0", "L", [(AI + ("additional_reroute_distance_km",), 0),
+                                     (AI + ("additional_travel_time_min",), 0)], OK),
+    case("crash-rate-neg", "L", [(AI + ("crash_rate_accidents_per_million_km",), -1)], RAISE),
+    case("crash-rate-0", "L", [(AI + ("crash_rate_accidents_per_million_km",), 0)], OK),
+    case("work-zone-mult-0", "L", [(AI + ("work_zone_multiplier",), 0)], EITHER),
+    case("work-zone-mult-neg", "L", [(AI + ("work_zone_multiplier",), -1)], RAISE),
+    case("hourly-capacity-0", "L", [(AI + ("hourly_capacity",), 0)], RAISE),
+    case("hourly-capacity-neg", "L", [(AI + ("hourly_capacity",), -1900)], RAISE),
+    case("hourly-capacity-tiny", "L", [(AI + ("hourly_capacity",), 1e-12)], EITHER),
+    case("force-free-flow-False", "L", [(AI + ("force_free_flow_off_peak",), False)], OK),
+    case("force-free-flow-str-yes", "L", [(AI + ("force_free_flow_off_peak",), "yes")], RAISE),
+    case("force-free-flow-int-1", "L", [(AI + ("force_free_flow_off_peak",), 1)], RAISE),
+    case("force-free-flow-None", "L", [(AI + ("force_free_flow_off_peak",), None)], RAISE),
+    # wpi
+    case("wpi-None", "L", [], RAISE, wpi=None),  # non-global mode requires wpi
+    case("wpi-empty-dict", "L", [], RAISE, wpi={}),
+    case("wpi-missing-vehicle-hcv", "L", [], RAISE,
+         wpi={"year": 2024, "WPI": {k: v for k, v in WPI["WPI"].items() if k != "hcv"}}),
+    case("wpi-missing-field-petrol", "L", [], RAISE,
+         wpi={"year": 2024, "WPI": {k: ({kk: vv for kk, vv in v.items() if kk != "petrol"} if k == "small_cars" else v)
+                                    for k, v in WPI["WPI"].items()}}),
+    case("wpi-negative-factor", "L", [], RAISE,
+         wpi={"year": 2024, "WPI": {k: ({**v, "diesel": -1.7} if k == "lcv" else v) for k, v in WPI["WPI"].items()}}),
+    case("wpi-string-factor", "L", [], RAISE,
+         wpi={"year": 2024, "WPI": {k: ({**v, "diesel": "1.7"} if k == "lcv" else v) for k, v in WPI["WPI"].items()}}),
+    case("wpi-nan-factor", "L", [], RAISE,
+         wpi={"year": 2024, "WPI": {k: ({**v, "vot_cost": NAN} if k == "lcv" else v) for k, v in WPI["WPI"].items()}}),
+    case("wpi-not-a-dict", "L", [], RAISE, wpi="2024"),
+    case("wpi-extra-vehicle", "L", [], OK,
+         wpi={"year": 2024, "WPI": {**WPI["WPI"], "tractor": WPI["WPI"]["hcv"]}}),
+]
+
+
+@pytest.mark.parametrize("base,muts,expect,kw", TRAFFIC)
+def test_traffic(base, muts, expect, kw):
+    check(expect, build(base, muts), **kw)
+
+
+# ---------------------------------------------------------------------------
+# 7. Global mode / mode mixing
+# ---------------------------------------------------------------------------
+
+MODE = [
+    # ASSUMPTION: an unused traffic block in global mode is ignored
+    case("G-with-traffic-block", "G", [(TR, copy.deepcopy(Input["traffic_and_road_data"]))], OK),
+    case("L-with-daily-ruc-block", "L", [(RUC, copy.deepcopy(Input_global[RUC[0]]))], OK),
+    case("L-flag-true-no-ruc-block", "L", [(GP + ("use_global_road_user_calculations",), True)], RAISE),
+    case("G-flag-false-no-traffic", "G", [(GP + ("use_global_road_user_calculations",), False)], RAISE),
+    case("G-ruc-zero", "G", [(RUC + ("total_daily_ruc",), 0)], OK),
+    case("G-ruc-negative", "G", [(RUC + ("total_daily_ruc",), -128618.886)], RAISE),
+    case("G-ruc-string", "G", [(RUC + ("total_daily_ruc",), "128618.886")], RAISE),
+    case("G-ruc-None", "G", [(RUC + ("total_daily_ruc",), None)], RAISE),
+    case("G-ruc-nan", "G", [(RUC + ("total_daily_ruc",), NAN)], RAISE),
+    case("G-ruc-inf", "G", [(RUC + ("total_daily_ruc",), INF)], RAISE),
+    case("G-ruc-tiny", "G", [(RUC + ("total_daily_ruc",), 1e-12)], OK),
+    case("G-emission-negative", "G", [(RUC + ("total_carbon_emission", "total_emission_kgCO2e"), -772.2)], RAISE),
+    case("G-emission-zero", "G", [(RUC + ("total_carbon_emission", "total_emission_kgCO2e"), 0)], OK),
+    case("G-emission-string", "G", [(RUC + ("total_carbon_emission", "total_emission_kgCO2e"), "772")], RAISE),
+    case("G-emission-block-is-number", "G", [(RUC + ("total_carbon_emission",), 772.2)], RAISE),
+    case("G-ruc-block-None", "G", [(RUC, None)], RAISE),
+    case("G-ruc-block-empty", "G", [(RUC, {})], RAISE),
+    case("G-wpi-None", "G", [], OK, wpi=None),
+    case("G-wpi-garbage-ignored-or-rejected", "G", [], EITHER, wpi={"junk": 1}),
+]
+
+
+@pytest.mark.parametrize("base,muts,expect,kw", MODE)
+def test_mode(base, muts, expect, kw):
+    check(expect, build(base, muts), **kw)
+
+
+# ---------------------------------------------------------------------------
+# 8. Construction costs
+# ---------------------------------------------------------------------------
+
+def cc_with(**kv):
+    d = copy.deepcopy(CC)
+    for k, v in kv.items():
+        if v is DEL:
+            del d[k]
+        else:
+            d[k] = v
+    return d
+
+
+COSTS = [
+    # ASSUMPTION: a zero-cost structure is degenerate but computable
+    case("cc-all-zero", "G", [], OK, cc={k: 0 for k in CC}),
+    case("cc-initial-zero", "L", [], OK, cc=cc_with(initial_construction_cost=0, superstructure_construction_cost=0)),
+    case("cc-initial-negative", "G", [], RAISE, cc=cc_with(initial_construction_cost=-1)),
+    case("cc-carbon-negative", "G", [], RAISE, cc=cc_with(initial_carbon_emissions_cost=-5)),
+    case("cc-super-negative", "L", [], RAISE, cc=cc_with(superstructure_construction_cost=-9356038.92)),
+    # ASSUMPTION: superstructure is part of the whole, so it cannot exceed initial cost
+    case("cc-super-gt-initial", "G", [], RAISE, cc=cc_with(superstructure_construction_cost=2 * CC["initial_construction_cost"])),
+    # memory: GUI sends negative scrap value and the engine passes the sign through -> must run
+    case("cc-scrap-negative", "G", [], OK, cc=cc_with(total_scrap_value=-2164095.02)),
+    case("cc-scrap-zero", "L", [], OK, cc=cc_with(total_scrap_value=0)),
+    case("cc-scrap-gt-initial", "G", [], EITHER, cc=cc_with(total_scrap_value=1e9)),
+    case("cc-empty", "G", [], RAISE, cc={}),
+    case("cc-None", "G", [], RAISE, cc=None),
+    case("cc-list", "G", [], RAISE, cc=[1, 2, 3, 4]),
+    case("cc-extra-key", "G", [], OK, cc=cc_with(contingency=1000)),
+    case("cc-initial-str", "G", [], RAISE, cc=cc_with(initial_construction_cost="12843979.44")),
+    case("cc-initial-None", "L", [], RAISE, cc=cc_with(initial_construction_cost=None)),
+    case("cc-initial-nan", "G", [], RAISE, cc=cc_with(initial_construction_cost=NAN)),
+    case("cc-initial-inf", "G", [], RAISE, cc=cc_with(initial_construction_cost=INF)),
+    case("cc-initial-bool", "G", [], RAISE, cc=cc_with(initial_construction_cost=True)),
+    case("cc-tiny", "G", [], OK, cc={k: 1e-12 for k in CC}),
+    case("cc-int-values", "L", [], OK, cc={k: int(v) for k, v in CC.items()}),
+] + [
+    case(f"cc-missing-{k}", "G", [], RAISE, cc=cc_with(**{k: DEL})) for k in CC
+] + [
+    case(f"cc-str-{k}", "L", [], RAISE, cc=cc_with(**{k: str(CC[k])})) for k in CC
+]
+
+
+@pytest.mark.parametrize("base,muts,expect,kw", COSTS)
+def test_construction_costs(base, muts, expect, kw):
+    check(expect, build(base, muts), **kw)
+
+
+# ---------------------------------------------------------------------------
+# 9. Debug mode (written into a temp cwd)
+# ---------------------------------------------------------------------------
+
+DEBUG = [
+    case("debug-L-baseline", "L", [], OK),
+    case("debug-G-baseline", "G", [], OK),
+    case("debug-G-service1-construction18", "G", gp(service_life_years=1, analysis_period_years=10,
+                                                    construction_period_months=18), OK),
+    case("debug-L-everything-every-year", "L", every_year("L"), OK),
+    case("debug-G-invalid-interval-0", "G", [(MR + (REHAB,), 0)], RAISE),
+    case("debug-L-missing-traffic", "L", [(TR, DEL)], RAISE),
+]
+
+
+@pytest.mark.parametrize("base,muts,expect,kw", DEBUG)
+def test_debug_mode(base, muts, expect, kw, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    check(expect, build(base, muts), debug=True, **kw)

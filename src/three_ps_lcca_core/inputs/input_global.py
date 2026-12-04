@@ -2,6 +2,7 @@ from dataclasses import dataclass, asdict
 from typing import Dict
 
 from three_ps_lcca_core.inputs.input import (
+    check_numbers,
     GeneralParameters,
     MaintenanceAndStageParameters,
     UseStageCost,
@@ -21,8 +22,7 @@ class TotalCarbonEmission:
     total_emission_kgCO2e: float
 
     def __post_init__(self):
-        if not isinstance(self.total_emission_kgCO2e, (int, float)):
-            raise TypeError("total_emission_kgCO2e must be numeric")
+        check_numbers(self)
         if self.total_emission_kgCO2e < 0:
             raise ValueError("total_emission_kgCO2e must be >= 0")
 
@@ -32,8 +32,7 @@ class DailyRoadUserCost:
     total_carbon_emission: TotalCarbonEmission
 
     def __post_init__(self):
-        if not isinstance(self.total_daily_ruc, (int, float)):
-            raise TypeError("total_daily_ruc must be numeric")
+        check_numbers(self)
         if self.total_daily_ruc < 0:
             raise ValueError("total_daily_ruc must be >= 0")
 

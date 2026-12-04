@@ -50,6 +50,7 @@ class StageCostCalculator:
             interval=interval_years,
             service_life=self.service_life,
             construction_period=self.construction_period_in_yrs,
+            demolition_duration=self._demolition_duration_in_yrs(),
             debug=self.debug,
         )
 
@@ -65,10 +66,7 @@ class StageCostCalculator:
             analysis_period=self.analysis_period,
             service_life=self.service_life,
             construction_period=self.construction_period_in_yrs,
-            demolition_duration_years=self.input_params["end_of_life_stage_costs"][
-                "demolition_and_disposal"
-            ]["duration_for_demolition_and_disposal_in_months"]
-            / 12,
+            demolition_duration_years=self._demolition_duration_in_yrs(),
             debug=self.debug,
         )
 
@@ -76,6 +74,14 @@ class StageCostCalculator:
             "values": result,
             "debug": result if self.debug else None,
         }
+
+    def _demolition_duration_in_yrs(self) -> float:
+        return (
+            self.input_params["end_of_life_stage_costs"]["demolition_and_disposal"][
+                "duration_for_demolition_and_disposal_in_months"
+            ]
+            / 12
+        )
 
     # ██████╗  ██████╗  █████╗ ██████╗     ██╗   ██╗███████╗███████╗██████╗      ██████╗ ██████╗ ███████╗████████╗
     # ██╔══██╗██╔═══██╗██╔══██╗██╔══██╗    ██║   ██║██╔════╝██╔════╝██╔══██╗    ██╔════╝██╔═══██╗██╔════╝╚══██╔══╝

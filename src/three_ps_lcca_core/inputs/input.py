@@ -1,5 +1,22 @@
-from dataclasses import dataclass, asdict
+import math
+from dataclasses import dataclass, asdict, fields, is_dataclass
 from typing import Dict, List, Optional
+
+
+def check_numbers(obj):
+    """Every numeric field of a dataclass (and each item of a numeric list) must be a
+    real number: not a bool, not a string, not NaN or infinite. Bool/str fields and
+    nested dataclasses are skipped; None is left to the field's own checks."""
+    for f in fields(obj):
+        value = getattr(obj, f.name)
+        if f.type in (bool, str) or value is None or is_dataclass(value):
+            continue
+        for x in value if isinstance(value, list) else [value]:
+            if isinstance(x, bool) or not isinstance(x, (int, float)):
+                raise TypeError(f"{f.name} must be a number, got {x!r}")
+            if not math.isfinite(x):
+                raise ValueError(f"{f.name} must be a finite number, got {x}")
+
 
 @dataclass(frozen=True)
 class GeneralParameters:
@@ -17,6 +34,7 @@ class GeneralParameters:
     use_global_road_user_calculations: bool
 
     def __post_init__(self):
+        check_numbers(self)
         if self.service_life_years <= 0:
             raise ValueError("service_life_years must be > 0")
 
@@ -63,6 +81,7 @@ class VehicleMetaData:
     pwr: Optional[float] = None
 
     def __post_init__(self):
+        check_numbers(self)
         if self.vehicles_per_day < 0:
             raise ValueError("vehicles_per_day must be >= 0")
 
@@ -88,6 +107,7 @@ class VehicleData:
     mcv: VehicleMetaData
 
     def __post_init__(self):
+        check_numbers(self)
         for heavy in ["hcv", "mcv"]:
             vehicle = getattr(self, heavy)
             if vehicle.vehicles_per_day > 0 and vehicle.pwr is None:
@@ -126,6 +146,9 @@ class AccidentSeverityDistribution:
     fatal: float
 
     def __post_init__(self):
+        check_numbers(self)
+        if min(self.minor, self.major, self.fatal) < 0:
+            raise ValueError("Accident severity values must be >= 0")
         total = self.minor + self.major + self.fatal
         if total == 0:
             return
@@ -148,16 +171,19 @@ class AdditionalInputs:
     force_free_flow_off_peak: bool
 
     def __post_init__(self):
+        check_numbers(self)
         for val in [
             self.road_rise_m_per_km,
             self.road_fall_m_per_km,
             self.additional_reroute_distance_km,
             self.additional_travel_time_min,
             self.crash_rate_accidents_per_million_km,
-            self.carriage_width_in_m,
         ]:
             if val < 0:
                 raise ValueError("Numeric additional_inputs values must be >= 0")
+
+        if self.carriage_width_in_m <= 0:
+            raise ValueError("carriage_width_in_m must be > 0")
 
         if self.road_roughness_mm_per_km <= 0:
             raise ValueError("road_roughness_mm_per_km must be > 0")
@@ -199,6 +225,7 @@ class RoutineInspection:
     interval_in_years: int
 
     def __post_init__(self):
+        check_numbers(self)
         if self.percentage_of_initial_construction_cost_per_year < 0:
             raise ValueError("percentage_of_initial_construction_cost_per_year must be >= 0")
         if self.interval_in_years <= 0:
@@ -212,6 +239,7 @@ class RoutineMaintenance:
     interval_in_years: int
 
     def __post_init__(self):
+        check_numbers(self)
         for val in [
             self.percentage_of_initial_construction_cost_per_year,
             self.percentage_of_initial_carbon_emission_cost,
@@ -232,6 +260,7 @@ class MajorInspection:
     interval_for_repair_and_rehabitation_in_years: int
 
     def __post_init__(self):
+        check_numbers(self)
         if self.percentage_of_initial_construction_cost < 0:
             raise ValueError("percentage_of_initial_construction_cost must be >= 0")
         if self.interval_for_repair_and_rehabitation_in_years <= 0:
@@ -246,6 +275,7 @@ class MajorRepair:
     repairs_duration_months: float
 
     def __post_init__(self):
+        check_numbers(self)
         for val in [
             self.percentage_of_initial_construction_cost,
             self.percentage_of_initial_carbon_emission_cost,
@@ -269,6 +299,7 @@ class ReplacementCost:
     duration_of_replacement_in_days: int
 
     def __post_init__(self):
+        check_numbers(self)
         if self.percentage_of_super_structure_cost < 0:
             raise ValueError("percentage_of_super_structure_cost must be >= 0")
         if self.interval_of_replacement_in_years <= 0:
@@ -290,6 +321,7 @@ class DemolitionDisposal:
     duration_for_demolition_and_disposal_in_months: float
 
     def __post_init__(self):
+        check_numbers(self)
         for val in [
             self.percentage_of_initial_construction_cost,
             self.percentage_of_initial_carbon_emission_cost,
@@ -327,9 +359,12 @@ class InputMetaData:
 
         # ADT gate: only validate traffic sub-blocks when total traffic is non-zero
         vehicle_data_raw = data.get('traffic_and_road_data', {}).get('vehicle_data', {})
-        total_adt = sum(v.get('vehicles_per_day', 0) for v in vehicle_data_raw.values()) if isinstance(vehicle_data_raw, dict) else 0
+        if not isinstance(vehicle_data_raw, dict) or not all(isinstance(v, dict) for v in vehicle_data_raw.values()):
+            raise TypeError("traffic_and_road_data -> vehicle_data must map each vehicle code to a dict")
+        total_adt = sum(v.get('vehicles_per_day', 0) for v in vehicle_data_raw.values())
 
-        if total_adt > 0:
+        # != 0 (not > 0) so a NaN or negative total is still validated, and rejected
+        if total_adt != 0:
             vehicle_data = VehicleData(
                 **{k: VehicleMetaData(**v) for k, v in data['traffic_and_road_data']['vehicle_data'].items()}
             )

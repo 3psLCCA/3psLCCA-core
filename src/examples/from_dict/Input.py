@@ -1,14 +1,14 @@
 Input = {
     "general_parameters": {
-        "service_life_years": 150,
-        "analysis_period_years": 100,
+        "service_life_years": 100,
+        "analysis_period_years": 150,
         "discount_rate_percent": 6.7,
         "inflation_rate_percent": 5.15,
         "interest_rate_percent": 7.75,
         "investment_ratio": 0.5,
         "social_cost_of_carbon_per_mtco2e": 86.40,
         "currency_conversion": 88.73,
-        "construction_period_months": 1/30,
+        "construction_period_months": 18,
         "working_days_per_month": 26,
         "days_per_month": 30,
         "use_global_road_user_calculations": False,

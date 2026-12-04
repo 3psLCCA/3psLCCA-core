@@ -230,6 +230,9 @@ from ..road_user_cost.carriage_width_info.carriagewayStandards import (
 #     return report
 
 
+MAX_OCCURRENCES = 10_000
+
+
 def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
     """
     Ironclad validator for OSDAG LCC inputs.
@@ -249,6 +252,39 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
 
     gp = input["general_parameters"]
     is_global = gp["use_global_road_user_calculations"]
+
+    # --------------------------------------------------
+    # USE-STAGE INTERVALS (an interval >= service life never happens -> cost is 0)
+    # --------------------------------------------------
+
+    use = input.get("maintenance_and_stage_parameters", {}).get("use_stage_cost", {})
+    service_life = gp.get("service_life_years")
+    intervals = {
+        "routine -> inspection": use.get("routine", {}).get("inspection", {}).get("interval_in_years"),
+        "routine -> maintenance": use.get("routine", {}).get("maintenance", {}).get("interval_in_years"),
+        "major -> inspection": use.get("major", {}).get("inspection", {}).get("interval_for_repair_and_rehabitation_in_years"),
+        "major -> repair": use.get("major", {}).get("repair", {}).get("interval_for_repair_and_rehabitation_in_years"),
+        "replacement_costs_for_bearing_and_expansion_joint": use.get(
+            "replacement_costs_for_bearing_and_expansion_joint", {}
+        ).get("interval_of_replacement_in_years"),
+    }
+    # Each item is computed once per occurrence: cap the count so a tiny interval or a huge
+    # analysis period is rejected instead of running for hours
+    analysis_period = gp.get("analysis_period_years")
+    if analysis_period is not None:
+        for name, step in {"service life (reconstructions)": service_life, **intervals}.items():
+            if step and analysis_period / step > MAX_OCCURRENCES:
+                report["errors"].append(
+                    f"{name}: analysis period ({analysis_period} years) / {step} years gives more than "
+                    f"{MAX_OCCURRENCES} occurrences. Use a longer interval or a shorter analysis period."
+                )
+
+    for name, interval in intervals.items():
+        if interval is not None and service_life is not None and interval >= service_life:
+            report["warnings"].append(
+                f"use_stage_cost -> {name}: interval ({interval} years) is not shorter than "
+                f"service life ({service_life} years), so it never happens and its cost is 0."
+            )
 
     # --------------------------------------------------
     # GLOBAL MODE CHECK

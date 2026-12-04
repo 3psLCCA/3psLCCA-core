@@ -1,6 +1,8 @@
 from dataclasses import dataclass, asdict
 from typing import Dict
 
+from three_ps_lcca_core.inputs.input import check_numbers
+
 VEHICLES = [
     "small_cars", "big_cars", "two_wheelers", "o_buses",
     "d_buses", "lcv", "hcv", "mcv",
@@ -27,9 +29,8 @@ class VehicleWPI:
     vot_cost: float
 
     def __post_init__(self):
+        check_numbers(self)
         for field_name, value in self.__dict__.items():
-            if not isinstance(value, (int, float)):
-                raise TypeError(f"{field_name} must be numeric")
             if value <= 0:
                 raise ValueError(f"{field_name} must be > 0")
 
