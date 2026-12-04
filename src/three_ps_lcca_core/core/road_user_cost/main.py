@@ -5,7 +5,8 @@ from .accident_cost import core as accident_cost
 from .total_carbon_emission import core as total_carbon_emission
 from .calculate_total_ruc_per_day import calculate_total_ruc_per_day
 from ..utils.dump_to_file import dump_to_file
-from .vehicle_operation_cost.report import write_report
+from .vehicle_operation_cost.report import write_report as write_voc_report
+from .accident_cost.report import write_report as write_accident_report
 
 
 def calculate_road_user_costs(traffic_input, wpi, debug=False, report=True):
@@ -49,19 +50,22 @@ def calculate_road_user_costs(traffic_input, wpi, debug=False, report=True):
         }
 
     # 1. Accident Cost
-    ac = accident_cost.accident_cost(traffic_input, wpi, debug)
+    ac_tables = {} if report else None  # accident report tables
+    ac = accident_cost.accident_cost(traffic_input, wpi, ac_tables)
+    if report:
+        write_accident_report(ac_tables)
 
     # 2. Base VOC Calculation (Internal)
     # We need voc_raw to get the Rs/km per vehicle type based on road geometry
-    tables = {} if report else None  # VOC report tables, filled by each step
-    voc_raw = VOC.main(traffic_input, wpi, tables)
+    voc_tables = {} if report else None  # VOC report tables, filled by each step
+    voc_raw = VOC.main(traffic_input, wpi, voc_tables)
 
     # 3. Final VOC (Congestion Adjusted)
     # This is your true Vehicle Operating Cost including temporal traffic impacts
     voc_final = congestion.calculate_total_adjusted_costs(
-        voc_raw, traffic_input, debug, tables)
+        voc_raw, traffic_input, debug, voc_tables)
     if report:
-        write_report(tables)
+        write_voc_report(voc_tables)
 
     # 4. Value of Time (VOT)
     vot = value_of_time.calculate_additional_time_cost(
