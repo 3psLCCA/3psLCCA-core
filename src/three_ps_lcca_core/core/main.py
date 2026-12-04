@@ -23,7 +23,7 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
         wpi (dict | WPIMetaData, optional): Wholesale price index. Required when
             use_global_road_user_calculations is False.
         debug (bool, optional): If True, dumps intermediate inputs to JSON.
-        report (bool, optional): If True, writes the VOC calculation report to report/voc_calc_report.json.
+        report (bool, optional): If True, writes the road user cost reports (VOC, accident, VOT, carbon) to report/.
 
     Returns:
         dict: Stage-wise LCC results (initial, use, reconstruction, end-of-life).
@@ -108,7 +108,7 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
     else:
         # Calculate RUC normally
         traffic_data = input_data.get("traffic_and_road_data", {})
-        ruc_results = calculate_road_user_costs(traffic_data, wpi, debug, report)
+        ruc_results = calculate_road_user_costs(traffic_data, wpi, report)
 
     # --- 6. Prepare Stage Cost Parameters ---
     stage_params = input_data.get("maintenance_and_stage_parameters", {}).copy()

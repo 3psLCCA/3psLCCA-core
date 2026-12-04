@@ -4,7 +4,6 @@ from typing import Dict, Any
 def calculate_total_ruc_per_day(
     road_user_cost: Dict[str, Any],
     additional_rerouting_distance_km: float,
-    debug: bool = False,
 ) -> Dict[str, Any]:
     """
     Calculates total Road User Cost (RUC) per day.
@@ -24,12 +23,5 @@ def calculate_total_ruc_per_day(
         + accident_daily
     )
 
-    # debug_info = {
-    #     "components": {
-    #         "vehicle_operation_cost": round(voc_per_km * additional_rerouting_distance_km, 2),
-    #         "value_of_time": round(vot_daily, 2),
-    #         "accident_cost": round(accident_daily, 2),
-    #     }
-    # } if debug else {}
     road_user_cost["total_daily_ruc"] = round(daily_ruc, 3)
     return road_user_cost

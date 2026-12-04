@@ -5,7 +5,7 @@ from ..vehicle_operation_cost.report import table, r
 from ..carriage_width_info.carriagewayStandards import CarriagewayStandards
 
 
-def validate_new(a, Traffic_Input, debug=False):
+def validate_new(a, Traffic_Input):
     """
     Validates input data including the new free-flow toggle.
     """
@@ -24,11 +24,11 @@ def validate_new(a, Traffic_Input, debug=False):
     return True
 
 
-def calculate_total_adjusted_costs(a, Traffic_Input, debug=False, tables=None):
+def calculate_total_adjusted_costs(a, Traffic_Input, tables=None):
     """
     Calculates costs with an optional override for off-peak congestion factors.
     """
-    validate_new(a, Traffic_Input, debug)
+    validate_new(a, Traffic_Input)
     report = tables is not None
 
     add_in = Traffic_Input["road_and_detour"]

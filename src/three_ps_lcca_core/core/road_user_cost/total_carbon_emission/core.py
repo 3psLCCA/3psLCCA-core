@@ -1,33 +1,29 @@
-from ...utils.dump_to_file import dump_to_file
+from .report import table, inputs_rows, vehicle_row, final_rows
 
-def calculate_total_carbon_emission(vehicle_data: dict, distance_per_day_km: float, debug: bool = False) -> dict[str, float | str]:
+
+def calculate_total_carbon_emission(vehicle_data: dict, distance_per_day_km: float, tables=None) -> dict[str, float | str]:
     """
     Calculate total carbon emissions (kgCO2e) for all vehicles over a given distance per day.
 
-    Total = sum(vehicles_per_day * carbon_emissions_kgCO2e_per_km * distance_per_day_km)
+    Total = sum(vehicles_per_day * kgCO2e_per_km * distance_per_day_km)
 
     Parameters
     ----------
     vehicle_data : dict
         traffic_input["vehicle_data"]
     distance_per_day_km : float
-        Average distance traveled per day per vehicle in kilometers (default 1 km)
-    debug : bool
-        If True, saves a detailed emission breakdown JSON in ./debug/
+        Additional distance each vehicle travels per day (km)
+    tables : dict, optional
+        If given, the report tables are added to it.
 
     Returns
     -------
     dict
         Total carbon emissions in kgCO2e for the given distance per day
-
-    Raises
-    ------
-    ValueError
-        If vehicle_data is missing or not a dictionary
     """
 
     total_emission = 0.0
-    breakdown = {}
+    vehicle_rows = []
 
     # Process each vehicle type
     for vehicle_type, data in vehicle_data.items():
@@ -41,21 +37,14 @@ def calculate_total_carbon_emission(vehicle_data: dict, distance_per_day_km: flo
 
         total_emission += vehicle_total
 
-        breakdown[vehicle_type] = {
-            "vehicles_per_day": count,
-            "emission_factor_kgCO2e_per_km": emission_factor,
-            "distance_traveled_km": distance_per_day_km,
-            "total_emission_kgCO2e": vehicle_total
-        }
+        vehicle_rows.append(vehicle_row(vehicle_type, count, emission_factor, distance_per_day_km, vehicle_total))
 
-    if debug:
-        debug_output = {
-            "unit": "kgCO2e (total per day for the given distance)",
-            "distance_per_day_km": distance_per_day_km,
-            "total_emission_kgCO2e": total_emission,
-            "vehicle_breakdown": breakdown
-        }
-        dump_to_file("ruc-carbon_emission_due_to_vehicles_breakdown.json", debug_output)
+    if tables is not None:
+        total_adt = sum(r["ADT"] for r in vehicle_rows)
+        tables["inputs"] = table("inputs", inputs_rows(distance_per_day_km))
+        tables["emission_by_vehicle"] = table("emission_by_vehicle", vehicle_rows)
+        tables["final_emission_per_day"] = table("final_emission_per_day",
+                                                 final_rows(total_adt, distance_per_day_km, total_emission))
 
     return {
         "total_emission_kgCO2e": total_emission,

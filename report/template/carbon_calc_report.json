@@ -1,0 +1,25 @@
+{
+  "report_title": "Vehicle Carbon Emission Calculation Report",
+  "tables": {
+    "inputs": {
+      "_notes": "Extra distance each vehicle travels per day because of the detour. Emission factors (kgCO2e/km) are given per vehicle class in the traffic input.",
+      "rows": [
+        { "Param": "Additional Reroute Distance", "Key": "additional_reroute_distance_km", "Value": 2.5, "Unit": "km" }
+      ]
+    },
+    "emission_by_vehicle": {
+      "_notes": "Daily carbon emission per vehicle class (kgCO2e/day). Daily Emission = ADT (vehicles/day) × Emission Factor (kgCO2e/km) × Additional Reroute Distance (km). Vehicle classes without a numeric ADT or emission factor are left out.",
+      "rows": [
+        { "Vehicle": "small_cars", "ADT": 1000, "Emission_Factor_kgCO2e_per_km": 0.1, "Distance_km": 2.5, "Daily_Emission_kgCO2e": 250.0 },
+        { "Vehicle": "two_wheelers", "ADT": 1000, "Emission_Factor_kgCO2e_per_km": 0.04, "Distance_km": 2.5, "Daily_Emission_kgCO2e": 100.0 },
+        { "Vehicle": "hcv", "ADT": 500, "Emission_Factor_kgCO2e_per_km": 0.6, "Distance_km": 2.5, "Daily_Emission_kgCO2e": 750.0 }
+      ]
+    },
+    "final_emission_per_day": {
+      "_notes": "Total daily vehicle carbon emission (kgCO2e/day) summed across the vehicle classes above. It is priced with the social cost of carbon in the stage costs.",
+      "rows": [
+        { "Total_ADT": 2500, "Distance_km": 2.5, "Total_Emission_kgCO2e_per_day": 1100.0 }
+      ]
+    }
+  }
+}

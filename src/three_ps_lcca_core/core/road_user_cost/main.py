@@ -4,25 +4,19 @@ from .value_of_time import main as value_of_time
 from .accident_cost import core as accident_cost
 from .total_carbon_emission import core as total_carbon_emission
 from .calculate_total_ruc_per_day import calculate_total_ruc_per_day
-from ..utils.dump_to_file import dump_to_file
 from .vehicle_operation_cost.report import write_report as write_voc_report
 from .accident_cost.report import write_report as write_accident_report
 from .value_of_time.report import write_report as write_vot_report
+from .total_carbon_emission.report import write_report as write_carbon_report
 
 
-def calculate_road_user_costs(traffic_input, wpi, debug=False, report=True):
+def calculate_road_user_costs(traffic_input, wpi, report=True):
     """
     Coordinator for Road User Cost (RUC).
     Optimized to return only the final, congestion-adjusted VOC.
     """
     # Get additional reroute distance in km
     additional_rerouting_distance_km = traffic_input["road_and_detour"]["additional_reroute_distance_km"]
-
-    if debug:
-        dump_to_file("ruc-A0_traffic_inputs.json", {
-            "traffic_input": traffic_input,
-            "wpi": wpi,
-        })
 
     # Short-circuit: ADT = 0 means user opts out of all RUC → return zeros
     total_adt = sum(v.get("vehicles_per_day", 0) for v in traffic_input["vehicle_data"].values())
@@ -64,7 +58,7 @@ def calculate_road_user_costs(traffic_input, wpi, debug=False, report=True):
     # 3. Final VOC (Congestion Adjusted)
     # This is your true Vehicle Operating Cost including temporal traffic impacts
     voc_final = congestion.calculate_total_adjusted_costs(
-        voc_raw, traffic_input, debug, voc_tables)
+        voc_raw, traffic_input, voc_tables)
     if report:
         write_voc_report(voc_tables)
 
@@ -75,8 +69,11 @@ def calculate_road_user_costs(traffic_input, wpi, debug=False, report=True):
         write_vot_report(vot_tables)
 
     # 5. Total Carbon Emission
+    carbon_tables = {} if report else None  # carbon emission report tables
     tce = total_carbon_emission.calculate_total_carbon_emission(
-        traffic_input["vehicle_data"], additional_rerouting_distance_km, debug)
+        traffic_input["vehicle_data"], additional_rerouting_distance_km, carbon_tables)
+    if report:
+        write_carbon_report(carbon_tables)
 
     result = {
         "accident_cost": ac,
