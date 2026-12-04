@@ -8,10 +8,14 @@ No costs are calculated here.
     2. Clashes: activities that cannot happen together are dropped (clash_detector.py).
     3. SPWF: for each activity, the sum of r ** year over the years that remain,
        r = (1 + inflation) / (1 + discount).
+    4. Closure days: days each event closes the bridge to traffic. Only these events
+       (construction, demolition, major repair, bearing and joint replacement) carry
+       road user cost; inspections and maintenance have none.
 
 Later steps price each activity as cost per event x its spwf.
 """
 
+from ...constants import DAYS_IN_YEAR
 from ..stage_cost.utils.present_worth_factor import sum_of_present_worth_factor, demolition_spwi
 from ..utils.clash_detector import dropped_events, durations_from_inputs
 from .report import table, inputs_rows, activity_row, timeline_row
@@ -83,7 +87,8 @@ def resolve_schedule(stage_params, tables=None):
     """
     The schedule with clashes removed, and the SPWF of each activity:
 
-        {"activities": {activity: {"years": [...], "dropped_years": [...], "spwf": ...}},
+        {"activities": {activity: {"years": [...], "dropped_years": [...], "spwf": ...,
+                                   "closure_days": ...}},
          "timeline": {year: {"pwf": r ** year, "activities": [...], "dropped": [...]}}}
 
     Factors are unrounded. If 'tables' is a dict, the report tables are added to it.
@@ -104,6 +109,7 @@ def resolve_schedule(stage_params, tables=None):
             "years": kept,
             "dropped_years": [y for y in ys if (y, a) in dropped],
             "spwf": sum(r ** y for y in kept),
+            "closure_days": durations.get(CLASS_OF[a], 0) * DAYS_IN_YEAR,
         }
         for y in ys:
             entry = timeline.setdefault(y, {"pwf": r ** y, "activities": [], "dropped": []})
@@ -115,8 +121,8 @@ def resolve_schedule(stage_params, tables=None):
         intervals = _intervals(stage_params)
         tables["inputs"] = table("inputs", inputs_rows(general, _demolition_months(stage_params), r))
         tables["activities"] = table("activities", [
-            activity_row(a, intervals.get(a), durations.get(CLASS_OF[a], 0),
-                         v["years"], v["dropped_years"], v["spwf"])
+            activity_row(a, intervals.get(a), v["closure_days"], len(v["years"]), len(v["dropped_years"]),
+                         v["spwf"])
             for a, v in activities.items()])
         tables["timeline"] = table("timeline", [
             timeline_row(y, e["pwf"], e["activities"], e["dropped"]) for y, e in timeline.items()])

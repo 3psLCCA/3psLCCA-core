@@ -49,125 +49,86 @@
             ]
         },
         "activities": {
-            "_notes": "Years each activity happens, from year 0. Use-stage activities repeat every interval within each service life and stop where the final demolition starts. Reconstruction (demolition, then rebuild) happens at the end of each service life if the rebuild is finished before the final demolition starts. Dropped years are blocked by another activity at the same time: demolition and construction block everything, major repair blocks periodic maintenance, major inspection blocks routine inspection. SPWF = sum of r ^ year over the years kept.",
+            "_notes": "How often each activity happens; the years are in the timeline table. Use-stage activities repeat every interval within each service life and stop where the final demolition starts. Reconstruction (demolition, then rebuild) happens at the end of each service life if the rebuild is finished before the final demolition starts. Dropped events are blocked by another activity at the same time: demolition and construction block everything, major repair blocks periodic maintenance, major inspection blocks routine inspection. SPWF = sum of r ^ year over the years kept (the PWF column of the timeline). Closure Days = days the bridge is closed to traffic per event (months x 365.2425 / 12, or days as entered); road user cost and vehicular emissions apply only to activities with closure days, as daily road user cost x closure days x SPWF. Inspections and periodic maintenance do not close the bridge.",
             "rows": [
                 {
                     "Activity": "initial_construction",
                     "Interval_Years": null,
-                    "Duration_Years": 1.0,
-                    "Years": [
-                        0
-                    ],
-                    "Dropped_Years": [],
+                    "Closure_Days": 365.2425,
+                    "Events": 1,
+                    "Dropped_Events": 0,
                     "SPWF": 1.0
                 },
                 {
                     "Activity": "reconstruction_demolition",
                     "Interval_Years": null,
-                    "Duration_Years": 1.0,
-                    "Years": [
-                        12.0,
-                        24.0
-                    ],
-                    "Dropped_Years": [],
+                    "Closure_Days": 365.2425,
+                    "Events": 2,
+                    "Dropped_Events": 0,
                     "SPWF": 1.040023
                 },
                 {
                     "Activity": "reconstruction",
                     "Interval_Years": null,
-                    "Duration_Years": 1.0,
-                    "Years": [
-                        12.0,
-                        24.0
-                    ],
-                    "Dropped_Years": [],
+                    "Closure_Days": 365.2425,
+                    "Events": 2,
+                    "Dropped_Events": 0,
                     "SPWF": 1.040023
                 },
                 {
                     "Activity": "final_demolition",
                     "Interval_Years": null,
-                    "Duration_Years": 1.0,
-                    "Years": [
-                        30
-                    ],
-                    "Dropped_Years": [],
+                    "Closure_Days": 365.2425,
+                    "Events": 1,
+                    "Dropped_Events": 0,
                     "SPWF": 0.32232
                 },
                 {
                     "Activity": "routine_inspection",
                     "Interval_Years": 3,
-                    "Duration_Years": 0,
-                    "Years": [
-                        4.0,
-                        10.0,
-                        16.0,
-                        22.0,
-                        28.0
-                    ],
-                    "Dropped_Years": [
-                        7.0,
-                        19.0
-                    ],
+                    "Closure_Days": 0.0,
+                    "Events": 5,
+                    "Dropped_Events": 2,
                     "SPWF": 2.875741
                 },
                 {
                     "Activity": "periodic_maintenance",
                     "Interval_Years": 3,
-                    "Duration_Years": 0,
-                    "Years": [
-                        4.0,
-                        7.0,
-                        16.0,
-                        19.0,
-                        28.0
-                    ],
-                    "Dropped_Years": [
-                        10.0,
-                        22.0
-                    ],
+                    "Closure_Days": 0.0,
+                    "Events": 5,
+                    "Dropped_Events": 2,
                     "SPWF": 3.010193
                 },
                 {
                     "Activity": "major_inspection",
                     "Interval_Years": 6,
-                    "Duration_Years": 0,
-                    "Years": [
-                        7.0,
-                        19.0
-                    ],
-                    "Dropped_Years": [],
+                    "Closure_Days": 0.0,
+                    "Events": 2,
+                    "Dropped_Events": 0,
                     "SPWF": 1.256016
                 },
                 {
                     "Activity": "major_repair",
                     "Interval_Years": 4,
-                    "Duration_Years": 1.0,
-                    "Years": [
-                        5.0,
-                        9.0,
-                        17.0,
-                        21.0
-                    ],
-                    "Dropped_Years": [],
+                    "Closure_Days": 365.2425,
+                    "Events": 4,
+                    "Dropped_Events": 0,
                     "SPWF": 2.519191
                 },
                 {
                     "Activity": "bearing_replacement",
                     "Interval_Years": 5,
-                    "Duration_Years": 0.0027,
-                    "Years": [
-                        6.0,
-                        18.0
-                    ],
-                    "Dropped_Years": [],
+                    "Closure_Days": 1.0,
+                    "Events": 2,
+                    "Dropped_Events": 0,
                     "SPWF": 1.304324
                 },
                 {
                     "Activity": "expansion_joint_replacement",
                     "Interval_Years": 20,
-                    "Duration_Years": 0.0027,
-                    "Years": [],
-                    "Dropped_Years": [],
+                    "Closure_Days": 1.0,
+                    "Events": 0,
+                    "Dropped_Events": 0,
                     "SPWF": 0
                 }
             ]

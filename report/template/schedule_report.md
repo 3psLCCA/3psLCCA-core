@@ -16,26 +16,26 @@
 
 ---
 
-## 2. Step 1: Activities, Years Kept and SPWF
+## 2. Activities and SPWF
 
-| Activity | Interval (years) | Duration (years) | Years | Dropped Years | SPWF |
-| :--- | :---: | :---: | :--- | :--- | :---: |
-| `initial_construction` | - | `1.0` | 0 | - | **`1.0`** |
-| `reconstruction_demolition` | - | `1.0` | 12, 24 | - | **`1.040023`** |
-| `reconstruction` | - | `1.0` | 12, 24 | - | **`1.040023`** |
-| `final_demolition` | - | `1.0` | 30 | - | **`0.32232`** |
-| `routine_inspection` | `3` | `0` | 4, 10, 16, 22, 28 | 7, 19 | **`2.875741`** |
-| `periodic_maintenance` | `3` | `0` | 4, 7, 16, 19, 28 | 10, 22 | **`3.010193`** |
-| `major_inspection` | `6` | `0` | 7, 19 | - | **`1.256016`** |
-| `major_repair` | `4` | `1.0` | 5, 9, 17, 21 | - | **`2.519191`** |
-| `bearing_replacement` | `5` | `0.0027` | 6, 18 | - | **`1.304324`** |
-| `expansion_joint_replacement` | `20` | `0.0027` | - | - | **`0`** |
+| Activity | Interval (years) | Closure Days | Events | Dropped Events | SPWF |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `initial_construction` | - | `365.2425` | `1` | `0` | **`1.0`** |
+| `reconstruction_demolition` | - | `365.2425` | `2` | `0` | **`1.040023`** |
+| `reconstruction` | - | `365.2425` | `2` | `0` | **`1.040023`** |
+| `final_demolition` | - | `365.2425` | `1` | `0` | **`0.32232`** |
+| `routine_inspection` | `3` | `0.0` | `5` | `2` | **`2.875741`** |
+| `periodic_maintenance` | `3` | `0.0` | `5` | `2` | **`3.010193`** |
+| `major_inspection` | `6` | `0.0` | `2` | `0` | **`1.256016`** |
+| `major_repair` | `4` | `365.2425` | `4` | `0` | **`2.519191`** |
+| `bearing_replacement` | `5` | `1.0` | `2` | `0` | **`1.304324`** |
+| `expansion_joint_replacement` | `20` | `1.0` | `0` | `0` | **`0`** |
 
-> **Notes:** Years each activity happens, from year 0. Use-stage activities repeat every interval within each service life and stop where the final demolition starts. Reconstruction (demolition, then rebuild) happens at the end of each service life if the rebuild is finished before the final demolition starts. Dropped years are blocked by another activity at the same time: demolition and construction block everything, major repair blocks periodic maintenance, major inspection blocks routine inspection. SPWF = sum of r ^ year over the years kept.
+> **Notes:** How often each activity happens; the years are in the timeline table. Use-stage activities repeat every interval within each service life and stop where the final demolition starts. Reconstruction (demolition, then rebuild) happens at the end of each service life if the rebuild is finished before the final demolition starts. Dropped events are blocked by another activity at the same time: demolition and construction block everything, major repair blocks periodic maintenance, major inspection blocks routine inspection. SPWF = sum of r ^ year over the years kept (the PWF column of the timeline). Closure Days = days the bridge is closed to traffic per event (months x 365.2425 / 12, or days as entered); road user cost and vehicular emissions apply only to activities with closure days, as daily road user cost x closure days x SPWF. Inspections and periodic maintenance do not close the bridge.
 
 ---
 
-## 3. Step 2: Timeline
+## 3. Timeline
 
 | Year | PWF | Activities | Dropped |
 | :---: | :---: | :--- | :--- |

@@ -60,6 +60,12 @@ KEPT = {**SCHEDULED,
         "routine_inspection": [4, 10, 16, 22, 28],
         "periodic_maintenance": [4, 7, 16, 19, 28]}
 DROPPED = {a: [y for y in SCHEDULED[a] if y not in KEPT[a]] for a in SCHEDULED}
+# Days the bridge is closed per event: months x 365.2425 / 12, bearings and joints in days.
+# Construction, demolition and the 12-month repair are each 365.2425 days; inspections and maintenance 0.
+CLOSURE_DAYS = {"initial_construction": 365.2425, "reconstruction_demolition": 365.2425,
+                "reconstruction": 365.2425, "final_demolition": 365.2425,
+                "routine_inspection": 0, "periodic_maintenance": 0, "major_inspection": 0,
+                "major_repair": 365.2425, "bearing_replacement": 1, "expansion_joint_replacement": 1}
 
 
 # ---------------------------------------------------------------------------
@@ -82,6 +88,22 @@ def test_repair_overlapping_demolition_is_dropped():
     out = resolve_schedule(params(mr=8, mr_months=36))["activities"]["major_repair"]
     assert out["years"] == [] and out["dropped_years"] == [9, 21]
     assert out["spwf"] == 0
+
+
+def test_closure_days():
+    acts = resolve_schedule(params())["activities"]
+    assert {a: v["closure_days"] for a, v in acts.items()} == pytest.approx(CLOSURE_DAYS, rel=1e-12)
+
+
+def test_closure_days_follow_inputs():
+    # construction 18 months = 547.86375 days, demolition 6 months = 182.62125,
+    # repair 3 months = 91.310625, bearings 4 days, joints 9 days
+    acts = resolve_schedule(params(con_months=18, dem_months=6, mr_months=3, br_days=4, ej_days=9))["activities"]
+    got = {a: v["closure_days"] for a, v in acts.items()}
+    assert got == pytest.approx({**CLOSURE_DAYS, "initial_construction": 547.86375, "reconstruction": 547.86375,
+                                 "reconstruction_demolition": 182.62125, "final_demolition": 182.62125,
+                                 "major_repair": 91.310625, "bearing_replacement": 4,
+                                 "expansion_joint_replacement": 9}, rel=1e-12)
 
 
 def test_no_reconstruction_when_analysis_within_service_life():
@@ -177,9 +199,6 @@ TEMPLATE = Path(__file__).resolve().parents[1] / "report" / "template" / "schedu
 INTERVALS = {"routine_inspection": 3, "periodic_maintenance": 3, "major_inspection": 6, "major_repair": 4,
              "bearing_replacement": 5, "expansion_joint_replacement": 20}
 # Construction and demolition 12 months = 1 year, major repair 12 months, joints/bearings 1 day
-DURATIONS = {"initial_construction": 1.0, "reconstruction_demolition": 1.0, "reconstruction": 1.0,
-             "final_demolition": 1.0, "major_repair": 1.0, "bearing_replacement": round(1 / 365.25, 4),
-             "expansion_joint_replacement": round(1 / 365.25, 4)}
 
 
 @pytest.fixture
@@ -211,7 +230,8 @@ def test_report_activity_rows(tables):
     for row in rows:
         a = row["Activity"]
         assert row == {"Activity": a, "Interval_Years": INTERVALS.get(a),
-                       "Duration_Years": DURATIONS.get(a, 0), "Years": KEPT[a], "Dropped_Years": DROPPED[a],
+                       "Closure_Days": round(CLOSURE_DAYS[a], 4), "Events": len(KEPT[a]),
+                       "Dropped_Events": len(DROPPED[a]),
                        "SPWF": round(sum(r ** y for y in KEPT[a]), 6)}
 
 
@@ -251,7 +271,9 @@ def test_full_analysis_writes_schedule_report(tmp_path, monkeypatch):
     expected = resolve_schedule(example_params())["activities"]
     for a, v in expected.items():
         assert rows[a]["SPWF"] == round(v["spwf"], 6), a
-    assert rows["periodic_maintenance"]["Dropped_Years"] == [61.5]
+    assert rows["periodic_maintenance"]["Dropped_Events"] == 1
+    (year,) = [t for t in data["tables"]["timeline"]["rows"] if "periodic_maintenance" in t["Dropped"]]
+    assert year["Year"] == 61.5
 
 
 def test_full_analysis_no_report_writes_nothing(tmp_path, monkeypatch):
