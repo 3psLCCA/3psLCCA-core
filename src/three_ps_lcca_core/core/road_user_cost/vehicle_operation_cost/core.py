@@ -30,8 +30,8 @@ def normalize_input(vehicle_input):
         count = data.get("vehicles_per_day")
         vehicle_info[vt] = count
 
-        if vt in [c.HCV, c.MCV] and "pwr" in data:
-            power_weight_ratio_pwr[vt] = data["pwr"]
+        if vt in [c.HCV, c.MCV] and "power_weight_ratio" in data:
+            power_weight_ratio_pwr[vt] = data["power_weight_ratio"]
 
     # Combine buses and remove individual types
     vehicle_info[c.BUSES] = vehicle_info.get(c.O_BUSES) + vehicle_info.get(c.D_BUSES) # type: ignore
@@ -41,12 +41,12 @@ def normalize_input(vehicle_input):
     normalized["vehicle_info"] = vehicle_info
 
     # Map additional_inputs to VOC fields
-    additional_inputs = vehicle_input.get("additional_inputs", {})
+    additional_inputs = vehicle_input.get("road_and_detour", {})
     normalized["carriageway_width"] = additional_inputs.get("carriage_width_in_m")
     normalized["rg_roughness_factor"] = additional_inputs.get("road_roughness_mm_per_km")
     normalized["fl_fall_factor"] = additional_inputs.get("road_fall_m_per_km")
     normalized["rs_rise_factor"] = additional_inputs.get("road_rise_m_per_km")
-    normalized["lane_type"] = additional_inputs.get("alternate_road_carriageway")
+    normalized["lane_type"] = additional_inputs.get("alternate_road_lane_type")
     normalized["additional_travel_time_min"] = additional_inputs.get("additional_travel_time_min")
     normalized["power_weight_ratio_pwr"] = power_weight_ratio_pwr
 

@@ -33,7 +33,7 @@ This flag controls which sections are shown and which are validated.
 
 > **If the sum of all `vehicles_per_day` = 0**, the user is opting out of road user cost.
 > The following are **entirely skipped** — no validation, no calculation:
-> - All `traffic_and_road_data` sub-blocks (`vehicle_data`, `accident_severity_distribution`, `additional_inputs`)
+> - All `traffic_and_road_data` sub-blocks (`vehicle_data`, `accident_severity_distribution`, `road_and_detour`)
 > - All ecosystem checks (carriageway sync, vehicle sync, WPI mapping)
 > - All RUC calculations → `total_daily_ruc` returns `0`
 >
@@ -53,8 +53,7 @@ This flag controls which sections are shown and which are validated.
 | `inflation_rate_percent` | Inflation Rate | `float` | % | >= 0 | General price inflation |
 | `interest_rate_percent` | Interest Rate | `float` | % | >= 0 | Loan/financing rate |
 | `investment_ratio` | Investment Ratio | `float` | — | 0 to 1 (inclusive) | Proportion of public investment |
-| `social_cost_of_carbon_per_mtco2e` | Social Cost of Carbon | `float` | USD/MtCO₂e | >= 0 | Used to monetise emissions |
-| `currency_conversion` | Currency Conversion | `float` | INR per USD | > 0 | Exchange rate for cost normalisation |
+| `social_cost_of_carbon_per_tco2e` | Social Cost of Carbon | `float` | project currency / tCO₂e | >= 0 | Prices every kgCO₂e: maintenance, repair and demolition carbon, and vehicular emissions during closures |
 | `construction_period_months` | Construction Period | `float` | months | > 0; <= `analysis_period_years × 12` | Duration of initial construction |
 | `working_days_per_month` | Working Days per Month | `int` | days | > 0; <= 365.2425/12 (≈ 30.44) | Active working days |
 | `use_global_road_user_calculations` | RUC Mode | `bool` | — | Must be `True` or `False` | **Master switch** — controls entire form layout |
@@ -63,7 +62,31 @@ This flag controls which sections are shown and which are validated.
 - `analysis_period_years` >= `service_life_years`
 - `construction_period_months` <= `analysis_period_years × 12`
 - `working_days_per_month` <= 365.2425/12 (≈ 30.44; a month is 365.2425/12 days)
-- `days_per_month` is no longer an input: if sent, it is ignored with a warning
+- Detailed traffic mode computes road user cost in INR, so the project currency (and SCC) must be INR there
+
+---
+
+## Section 1b — Construction Costs
+
+`construction_costs` | Always required | Always shown
+
+> Part of `input_data`: the engine is called as `run_full_lcc_analysis(input_data, wpi=None, debug=False)`.
+
+| Field | Label | Type | Unit | Rule | Notes |
+|-------|-------|------|------|------|-------|
+| `initial_construction.cost` | Initial Construction Cost | `float` | project currency | >= 0 | Also used for reconstruction |
+| `initial_construction.emissions_in_kgCO2e` | Initial Construction Emissions | `float` | kgCO₂e | >= 0 | Carbon **mass**, not a cost: total for the structure (materials, transport, machinery). The engine prices it as kg / 1000 × `social_cost_of_carbon_per_tco2e`; also used for reconstruction |
+| `total_scrap_value_after_demolition` | Total Scrap Value After Demolition | `float` | project currency | any finite number | May be negative |
+
+```python
+"construction_costs": {
+    "initial_construction": {"cost": 12843979.44, "emissions_in_kgCO2e": 269418.42},
+    "total_scrap_value_after_demolition": 2164095.02,
+}
+```
+
+**Rules:**
+- Unknown keys are rejected, as in every other section
 
 ---
 
@@ -87,8 +110,8 @@ Eight vehicle types are always required. Each has the same fields:
 | `small_cars` | Small Car | Petrol / Diesel |
 | `big_cars` | Big Car | Petrol / Diesel |
 | `two_wheelers` | Two Wheeler | Petrol |
-| `o_buses` | Ordinary Buses | Diesel |
-| `d_buses` | Deluxe Buses | Diesel |
+| `ordinary_buses` | Ordinary Buses | Diesel |
+| `deluxe_buses` | Deluxe Buses | Diesel |
 | `lcv` | Light Commercial Vehicle (LCV) | Diesel |
 | `hcv` | Heavy Commercial Vehicle (HCV) | Diesel |
 | `mcv` | Multi-Axle Commercial Vehicle (MCV) | Diesel |
@@ -98,12 +121,12 @@ Eight vehicle types are always required. Each has the same fields:
 | Field | Label | Type | Unit | Rule | Conditional |
 |-------|-------|------|------|------|-------------|
 | `vehicles_per_day` | Daily Count (ADT) | `int` | vehicles/day | >= 0 | Always shown |
-| `carbon_emissions_kgCO2e_per_km` | Carbon Emission Factor | `float` | kgCO₂e/km | >= 0 | Always shown |
-| `accident_percentage` | Accident Share | `float` | % | >= 0 | Always shown |
-| `pwr` | Power-to-Weight Ratio | `float` | — | > 0 | **Only for `hcv` and `mcv`; required only when `vehicles_per_day > 0`; hidden for all other vehicle types** |
+| `kgCO2e_per_km` | Carbon Emission Factor | `float` | kgCO₂e/km | >= 0 | Always shown |
+| `accident_share_percent` | Accident Share | `float` | % | >= 0 | Always shown |
+| `power_weight_ratio` | Power-to-Weight Ratio | `float` | — | > 0 | **Only for `hcv` and `mcv`; required only when `vehicles_per_day > 0`; hidden for all other vehicle types** |
 
 **Cross-field rule:**
-- Sum of `accident_percentage` across all 8 vehicles must equal **100** (tolerance ±0.1)
+- Sum of `accident_share_percent` across all 8 vehicles must equal **100** (tolerance ±0.1)
 
 ---
 
@@ -113,35 +136,35 @@ Eight vehicle types are always required. Each has the same fields:
 
 | Field | Label | Type | Unit | Rule |
 |-------|-------|------|------|------|
-| `fatal` | Fatal Accidents | `float` | % | >= 0; part of sum |
-| `major` | Major Injury Accidents | `float` | % | >= 0; part of sum |
-| `minor` | Minor Injury Accidents | `float` | % | >= 0; part of sum |
+| `fatal_percent` | Fatal Accidents | `float` | % | >= 0; part of sum |
+| `major_percent` | Major Injury Accidents | `float` | % | >= 0; part of sum |
+| `minor_percent` | Minor Injury Accidents | `float` | % | >= 0; part of sum |
 
 **Cross-field rule:**
-- `fatal + major + minor` must equal **100** (tolerance ±1e-6)
+- `fatal_percent + major_percent + minor_percent` must equal **100** (tolerance ±1e-6)
 
 ---
 
 ### 2c — Additional Inputs
 
-`traffic_and_road_data.additional_inputs`
+`traffic_and_road_data.road_and_detour`
 
 | Field | Label | Type | Unit | Rule | Notes |
 |-------|-------|------|------|------|-------|
-| `alternate_road_carriageway` | Alternate Road Type | `string` (dropdown) | — | Must be a valid IRC carriageway code | See carriageway options below |
+| `alternate_road_lane_type` | Alternate Road Type | `string` (dropdown) | — | Must be a valid IRC carriageway code | See carriageway options below |
 | `carriage_width_in_m` | Carriageway Width | `float` | m | >= 0 | Auto-filled from IRC standard; user can override; **required as custom input for Expressway types** |
 | `road_roughness_mm_per_km` | Road Roughness (IRI) | `float` | mm/km | > 0 | International Roughness Index of alternate road |
 | `road_rise_m_per_km` | Road Rise | `float` | m/km | >= 0 | Vertical rise per km |
 | `road_fall_m_per_km` | Road Fall | `float` | m/km | >= 0 | Vertical fall per km |
 | `additional_reroute_distance_km` | Additional Reroute Distance | `float` | km | >= 0 | Extra distance users travel due to detour |
 | `additional_travel_time_min` | Additional Travel Time | `float` | minutes | >= 0 | Extra travel time per trip due to detour |
-| `crash_rate_accidents_per_million_km` | Crash Rate | `float` | accidents/million road-km/day | >= 0 | Daily crash rate per million road-km (traffic volume already included) |
+| `crash_rate_accidents_per_million_road_km_per_day` | Crash Rate | `float` | accidents/million road-km/day | >= 0 | Daily crash rate per million road-km (traffic volume already included) |
 | `work_zone_multiplier` | Work Zone Multiplier | `float` | — | 0 to 1 (inclusive) | Scales crash rate for work zone conditions |
 | `hourly_capacity` | Hourly Capacity | `int` | PCU/hour | > 0 | Auto-filled from IRC standard; GUI should show info note if user changes it |
-| `peak_hour_traffic_percent_per_hour` | Peak Hour Distribution | `list[float]` | — | Each value in (0, 1]; sum of list <= 1.0; at most 24 entries; if exactly 24 entries, sum must equal 1.0; empty list is valid | Each entry = fraction of daily traffic in that peak hour; empty list = no peak hours defined |
+| `peak_hour_traffic_fraction_per_hour` | Peak Hour Distribution | `list[float]` | — | Each value in (0, 1]; sum of list <= 1.0; at most 24 entries; if exactly 24 entries, sum must equal 1.0; empty list is valid | Each entry = fraction of daily traffic in that peak hour; empty list = no peak hours defined |
 | `force_free_flow_off_peak` | Force Free Flow (Off-Peak) | `bool` | — | `True` or `False` | If `True`, off-peak congestion is ignored (V/C treated as 0) |
 
-**Carriageway Options** (`alternate_road_carriageway` dropdown):
+**Carriageway Options** (`alternate_road_lane_type` dropdown):
 
 | Code | Display Name | Standard Width (m) | Standard Capacity (PCU/hr) |
 |------|--------------|--------------------|---------------------------|
@@ -167,76 +190,90 @@ Eight vehicle types are always required. Each has the same fields:
 
 `maintenance_and_stage_parameters` | Always required | Always shown
 
+> Costs are amounts in the project currency, charged once per event (per inspection, per repair, ...), whatever the interval.
+> Carbon is in kgCO2e per event; the engine converts it with `social_cost_of_carbon_per_tco2e / 1000`.
+> GUI: if the user prefers to enter a % (e.g. % of initial construction cost), compute the amount in the GUI and send only the amount.
+
 ---
 
 ### 3a — Routine Inspection
 
-`use_stage_cost.routine.inspection`
+`stage_costs.routine.inspection`
 
 | Field | Label | Type | Unit | Rule |
 |-------|-------|------|------|------|
-| `percentage_of_initial_construction_cost_per_year` | Routine Inspection Cost (% of ICC/year) | `float` | % | >= 0 |
+| `cost_per_inspection` | Routine Inspection Cost | `float` | currency | >= 0 |
 | `interval_in_years` | Inspection Interval | `int` | years | > 0 |
 
 ---
 
 ### 3b — Routine Maintenance
 
-`use_stage_cost.routine.maintenance`
+`stage_costs.routine.maintenance`
 
 | Field | Label | Type | Unit | Rule |
 |-------|-------|------|------|------|
-| `percentage_of_initial_construction_cost_per_year` | Routine Maintenance Cost (% of ICC/year) | `float` | % | >= 0 |
-| `percentage_of_initial_carbon_emission_cost` | Carbon Emission Cost (% of initial) | `float` | % | >= 0 |
+| `cost_per_maintenance` | Routine Maintenance Cost | `float` | currency | >= 0 |
+| `kgCO2e_per_maintenance` | Maintenance Carbon Emission | `float` | kgCO2e | >= 0 |
 | `interval_in_years` | Maintenance Interval | `int` | years | > 0 |
 
 ---
 
 ### 3c — Major Inspection
 
-`use_stage_cost.major.inspection`
+`stage_costs.major.inspection`
 
 | Field | Label | Type | Unit | Rule |
 |-------|-------|------|------|------|
-| `percentage_of_initial_construction_cost` | Major Inspection Cost (% of ICC) | `float` | % | >= 0 |
-| `interval_for_repair_and_rehabitation_in_years` | Major Inspection Interval | `int` | years | > 0 |
+| `cost_per_inspection` | Major Inspection Cost | `float` | currency | >= 0 |
+| `interval_in_years` | Major Inspection Interval | `int` | years | > 0 |
 
 ---
 
 ### 3d — Major Repair
 
-`use_stage_cost.major.repair`
+`stage_costs.major.repair`
 
 | Field | Label | Type | Unit | Rule |
 |-------|-------|------|------|------|
-| `percentage_of_initial_construction_cost` | Major Repair Cost (% of ICC) | `float` | % | >= 0 |
-| `percentage_of_initial_carbon_emission_cost` | Carbon Emission Cost (% of initial) | `float` | % | >= 0 |
-| `interval_for_repair_and_rehabitation_in_years` | Major Repair Interval | `int` | years | > 0 |
-| `repairs_duration_months` | Repair Duration | `float` | months | > 0 |
+| `cost_per_repair` | Major Repair Cost | `float` | currency | >= 0 |
+| `kgCO2e_per_repair` | Repair Carbon Emission | `float` | kgCO2e | >= 0 |
+| `interval_in_years` | Major Repair Interval | `int` | years | > 0 |
+| `duration_in_months` | Repair Duration | `float` | months | > 0 |
 
 ---
 
-### 3e — Bearing & Expansion Joint Replacement
+### 3e — Bearing Replacement
 
-`use_stage_cost.replacement_costs_for_bearing_and_expansion_joint`
+`stage_costs.replacement_of_bearings`
 
 | Field | Label | Type | Unit | Rule |
 |-------|-------|------|------|------|
-| `percentage_of_super_structure_cost` | Replacement Cost (% of superstructure cost) | `float` | % | >= 0 |
-| `interval_of_replacement_in_years` | Replacement Interval | `int` | years | > 0 |
-| `duration_of_replacement_in_days` | Replacement Duration | `int` | days | > 0 |
+| `cost_per_replacement` | Replacement Cost | `float` | currency | >= 0 |
+| `interval_in_years` | Replacement Interval | `int` | years | > 0 |
+| `duration_in_days` | Replacement Duration | `int` | days | > 0 |
+
+### 3f — Expansion Joint Replacement
+
+`stage_costs.replacement_of_expansion_joints`
+
+| Field | Label | Type | Unit | Rule |
+|-------|-------|------|------|------|
+| `cost_per_replacement` | Replacement Cost | `float` | currency | >= 0 |
+| `interval_in_years` | Replacement Interval | `int` | years | > 0 |
+| `duration_in_days` | Replacement Duration | `int` | days | > 0 |
 
 ---
 
-### 3f — Demolition & Disposal
+### 3g — Demolition & Disposal
 
 `end_of_life_stage_costs.demolition_and_disposal`
 
 | Field | Label | Type | Unit | Rule |
 |-------|-------|------|------|------|
-| `percentage_of_initial_construction_cost` | Demolition Cost (% of ICC) | `float` | % | >= 0 |
-| `percentage_of_initial_carbon_emission_cost` | Carbon Emission Cost (% of initial) | `float` | % | >= 0 |
-| `duration_for_demolition_and_disposal_in_months` | Demolition Duration | `float` | months | > 0 |
+| `cost_per_demolition` | Demolition Cost | `float` | currency | >= 0 |
+| `kgCO2e_per_demolition` | Demolition Carbon Emission | `float` | kgCO2e | >= 0 |
+| `duration_in_months` | Demolition Duration | `float` | months | > 0 |
 
 ---
 
@@ -279,9 +316,9 @@ Eight vehicle types are always required. Each has the same fields:
 
 `WPI.vehicle_cost` — Three sub-blocks, each indexed by vehicle type.
 
-**Vehicle keys in WPI:** `small_cars`, `big_cars`, `two_wheelers`, `o_buses`, `lcv`, `hcv`, `mcv`
+**Vehicle keys in WPI:** `small_cars`, `big_cars`, `two_wheelers`, `ordinary_buses`, `lcv`, `hcv`, `mcv`
 
-> Note: `d_buses` in vehicle input maps to `o_buses` in all WPI lookups — there is no `d_buses` key in WPI.
+> Note: `deluxe_buses` in vehicle input maps to `ordinary_buses` in all WPI lookups — there is no `deluxe_buses` key in WPI.
 
 | Sub-block | Label | Rule |
 |-----------|-------|------|
@@ -353,7 +390,7 @@ Enforced in `core/utils/input_validator.py` — runs after structural validation
 |------|----------|---------------|
 | `traffic_and_road_data` block must be present | Error | Block whole submission |
 | `traffic_and_road_data` present but `use_global = True` | Warning | Show notice; allow submission |
-| `alternate_road_carriageway` must be a valid IRC code | Error | Dropdown enforces this automatically |
+| `alternate_road_lane_type` must be a valid IRC code | Error | Dropdown enforces this automatically |
 | `hourly_capacity` differs from IRC standard | Info | Show info note next to field |
 | All 8 vehicle types must be present in `vehicle_data` | Error | GUI always renders all 8 rows |
 | Unknown vehicle type in `vehicle_data` | Warning | Show notice |
@@ -370,9 +407,9 @@ Enforced in `core/utils/input_validator.py` — runs after structural validation
 | `traffic_and_road_data` (entire section) | `use_global_road_user_calculations = False` |
 | `daily_road_user_cost_with_vehicular_emissions` (entire section) | `use_global_road_user_calculations = True` |
 | `WPI` (entire section) | `use_global_road_user_calculations = False` AND at least one `vehicles_per_day > 0` |
-| `vehicle_data` field validations, `accident_severity_distribution`, `additional_inputs` validations | ADT (sum of all `vehicles_per_day`) > 0 |
-| `pwr` field for `hcv` | `hcv.vehicles_per_day > 0` |
-| `pwr` field for `mcv` | `mcv.vehicles_per_day > 0` |
-| `carriage_width_in_m` as mandatory input | `alternate_road_carriageway` is `EW4`, `EW6`, or `EW8` |
+| `vehicle_data` field validations, `accident_severity_distribution`, `road_and_detour` validations | ADT (sum of all `vehicles_per_day`) > 0 |
+| `power_weight_ratio` field for `hcv` | `hcv.vehicles_per_day > 0` |
+| `power_weight_ratio` field for `mcv` | `mcv.vehicles_per_day > 0` |
+| `carriage_width_in_m` as mandatory input | `alternate_road_lane_type` is `EW4`, `EW6`, or `EW8` |
 | Info note on `carriage_width_in_m` | User value differs from IRC standard |
 | Info note on `hourly_capacity` | User value differs from IRC standard for selected carriageway |

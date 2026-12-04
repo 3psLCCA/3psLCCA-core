@@ -24,9 +24,9 @@ def validate(a, Traffic_Input, debug=False):
     # Extract values from Traffic_Input
     # -----------------------------
     vehicle_data = Traffic_Input.get("vehicle_data", {})
-    additional_inputs = Traffic_Input.get("additional_inputs", {})
+    additional_inputs = Traffic_Input.get("road_and_detour", {})
 
-    lane_type = additional_inputs.get("alternate_road_carriageway", "2L")
+    lane_type = additional_inputs.get("alternate_road_lane_type", "2L")
     width = additional_inputs.get("carriage_width_in_m", None)
     vc = additional_inputs.get("volume_capacity_ratio", 1)
 
@@ -58,7 +58,7 @@ def validate(a, Traffic_Input, debug=False):
                 errors.append(f"Vehicle count for '{vt}' must be non-negative number. Provided: {count}")
             
             # Validate power-weight ratio if present
-            pwr = vinfo.get("pwr")
+            pwr = vinfo.get("power_weight_ratio")
             if pwr is not None:
                 if not isinstance(pwr, (int, float)) or pwr <= 0:
                     errors.append(f"power-weight ratio for '{vt}' must be > 0. Provided: {pwr}")

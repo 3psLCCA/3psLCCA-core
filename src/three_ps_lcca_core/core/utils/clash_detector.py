@@ -53,10 +53,14 @@ ACTIVITY_OF = {
     "major_repair_material_carbon_emission_costs": "major_repair",
     "major_repair_vehicular_emission_costs": "major_repair",
     "major_repair_road_user_costs": "major_repair",
-    # Bearing and expansion joint replacement
-    "replacement_costs_for_bearing_and_expansion_joint": "bearing_and_joint_replacement",
-    "vehicular_emission_costs_for_replacement_of_bearing_and_expansion_joint": "bearing_and_joint_replacement",
-    "road_user_costs_for_replacement_of_bearing_and_expansion_joint": "bearing_and_joint_replacement",
+    # Bearing replacement
+    "replacement_costs_for_bearings": "bearing_replacement",
+    "vehicular_emission_costs_for_replacement_of_bearings": "bearing_replacement",
+    "road_user_costs_for_replacement_of_bearings": "bearing_replacement",
+    # Expansion joint replacement
+    "replacement_costs_for_expansion_joints": "expansion_joint_replacement",
+    "vehicular_emission_costs_for_replacement_of_expansion_joints": "expansion_joint_replacement",
+    "road_user_costs_for_replacement_of_expansion_joints": "expansion_joint_replacement",
     # Periodic maintenance (minor repair)
     "periodic_maintenance": "periodic_maintenance",
     "periodic_carbon_costs": "periodic_maintenance",
@@ -70,7 +74,8 @@ ACTIVITIES = [
     "construction",                   # CON
     "major_repair",                   # MR
     "major_inspection",               # MI
-    "bearing_and_joint_replacement",  # BJ
+    "bearing_replacement",            # BR
+    "expansion_joint_replacement",    # EJ
     "periodic_maintenance",           # PM
     "routine_inspection",             # RI
 ]
@@ -79,14 +84,15 @@ ACTIVITIES = [
 # Rows are checked top to bottom, so a blocker that is itself blocked (e.g. a major
 # repair during construction) is dropped first and then blocks nothing.
 BLOCKS = [
-    # DEM CON  MR  MI  BJ  PM  RI
-    [  0,  1,  1,  1,  1,  1,  1],  # DEM
-    [  1,  1,  1,  1,  1,  1,  1],  # CON
-    [  0,  0,  0,  0,  0,  1,  0],  # MR
-    [  0,  0,  0,  0,  0,  0,  1],  # MI
-    [  0,  0,  0,  0,  0,  0,  0],  # BJ
-    [  0,  0,  0,  0,  0,  0,  0],  # PM
-    [  0,  0,  0,  0,  0,  0,  0],  # RI
+    # DEM CON  MR  MI  BR  EJ  PM  RI
+    [  0,  1,  1,  1,  1,  1,  1,  1],  # DEM
+    [  1,  1,  1,  1,  1,  1,  1,  1],  # CON
+    [  0,  0,  0,  0,  0,  0,  1,  0],  # MR
+    [  0,  0,  0,  0,  0,  0,  0,  1],  # MI
+    [  0,  0,  0,  0,  0,  0,  0,  0],  # BR
+    [  0,  0,  0,  0,  0,  0,  0,  0],  # EJ
+    [  0,  0,  0,  0,  0,  0,  0,  0],  # PM
+    [  0,  0,  0,  0,  0,  0,  0,  0],  # RI
 ]
 
 # Recorded at the year they end (the rest at the year they start)
@@ -96,15 +102,16 @@ ENDS_AT_EVENT_YEAR = {"demolition"}
 def durations_from_inputs(stage_params):
     """Activity -> duration in years, from the stage parameters. Inspections and maintenance have none."""
     general = stage_params["general"]
-    use = stage_params["use_stage_cost"]
+    use = stage_params["stage_costs"]
     return {
         "construction": general["construction_period_months"] / 12,
         "demolition": stage_params["end_of_life_stage_costs"]["demolition_and_disposal"][
-            "duration_for_demolition_and_disposal_in_months"
+            "duration_in_months"
         ] / 12,
-        "major_repair": use["major"]["repair"].get("repairs_duration_months", 0) / 12,
-        "bearing_and_joint_replacement": use["replacement_costs_for_bearing_and_expansion_joint"].get(
-            "duration_of_replacement_in_days", 0
+        "major_repair": use["major"]["repair"].get("duration_in_months", 0) / 12,
+        "bearing_replacement": use["replacement_of_bearings"].get("duration_in_days", 0) / DAYS_IN_YEAR,
+        "expansion_joint_replacement": use["replacement_of_expansion_joints"].get(
+            "duration_in_days", 0
         ) / DAYS_IN_YEAR,
     }
 

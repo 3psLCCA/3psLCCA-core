@@ -4,6 +4,7 @@ from typing import Dict
 from three_ps_lcca_core.inputs.input import (
     check_numbers,
     GeneralParameters,
+    ConstructionCosts,
     MaintenanceAndStageParameters,
     UseStageCost,
     Routine,
@@ -39,6 +40,7 @@ class DailyRoadUserCost:
 @dataclass(frozen=True)
 class InputGlobalMetaData:
     general_parameters: GeneralParameters
+    construction_costs: ConstructionCosts
     daily_road_user_cost_with_vehicular_emissions: DailyRoadUserCost
     maintenance_and_stage_parameters: MaintenanceAndStageParameters
 
@@ -64,26 +66,29 @@ class InputGlobalMetaData:
         )
 
         maintenance_data = MaintenanceAndStageParameters(
-            use_stage_cost=UseStageCost(
+            stage_costs=UseStageCost(
                 routine=Routine(
                     inspection=RoutineInspection(
-                        **data['maintenance_and_stage_parameters']['use_stage_cost']['routine']['inspection']
+                        **data['maintenance_and_stage_parameters']['stage_costs']['routine']['inspection']
                     ),
                     maintenance=RoutineMaintenance(
-                        **data['maintenance_and_stage_parameters']['use_stage_cost']['routine']['maintenance']
+                        **data['maintenance_and_stage_parameters']['stage_costs']['routine']['maintenance']
                     )
                 ),
                 major=Major(
                     inspection=MajorInspection(
-                        **data['maintenance_and_stage_parameters']['use_stage_cost']['major']['inspection']
+                        **data['maintenance_and_stage_parameters']['stage_costs']['major']['inspection']
                     ),
                     repair=MajorRepair(
-                        **data['maintenance_and_stage_parameters']['use_stage_cost']['major']['repair']
+                        **data['maintenance_and_stage_parameters']['stage_costs']['major']['repair']
                     )
                 ),
-                replacement_costs_for_bearing_and_expansion_joint=ReplacementCost(
-                    **data['maintenance_and_stage_parameters']['use_stage_cost']['replacement_costs_for_bearing_and_expansion_joint']
-                )
+                replacement_of_bearings=ReplacementCost(
+                    **data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_bearings']
+                ),
+                replacement_of_expansion_joints=ReplacementCost(
+                    **data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_expansion_joints']
+                ),
             ),
             end_of_life_stage_costs=EndOfLifeStageCosts(
                 demolition_and_disposal=DemolitionDisposal(
@@ -94,6 +99,7 @@ class InputGlobalMetaData:
 
         return cls(
             general_parameters=general_parameters,
+            construction_costs=ConstructionCosts.from_dict(data['construction_costs']),
             daily_road_user_cost_with_vehicular_emissions=daily_ruc,
             maintenance_and_stage_parameters=maintenance_data
         )

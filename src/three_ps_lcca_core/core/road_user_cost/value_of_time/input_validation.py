@@ -22,11 +22,11 @@ def validate_traffic_input(traffic_input):
                 errors.append(
                     f"Vehicle '{vehicle}' must have a positive 'vehicles_per_day' value.")
 
-    # Validate 'additional_inputs' structure
-    if not isinstance(traffic_input.get('additional_inputs'), dict):
-        errors.append("'additional_inputs' must be a dictionary.")
+    # Validate 'road_and_detour' structure
+    if not isinstance(traffic_input.get('road_and_detour'), dict):
+        errors.append("'road_and_detour' must be a dictionary.")
     else:
-        additional_inputs = traffic_input['additional_inputs']
+        additional_inputs = traffic_input['road_and_detour']
 
         # Check for 'additional_travel_time_min' and validate type and positivity
         if 'additional_travel_time_min' not in additional_inputs:
@@ -37,11 +37,11 @@ def validate_traffic_input(traffic_input):
             errors.append(
                 "'additional_travel_time_min' must be a positive number.")
 
-        # Check for 'alternate_road_carriageway' and validate type
-        if 'alternate_road_carriageway' not in additional_inputs:
-            errors.append("'alternate_road_carriageway' is missing.")
-        elif not isinstance(additional_inputs['alternate_road_carriageway'], str):
-            errors.append("'alternate_road_carriageway' must be a string.")
+        # Check for 'alternate_road_lane_type' and validate type
+        if 'alternate_road_lane_type' not in additional_inputs:
+            errors.append("'alternate_road_lane_type' is missing.")
+        elif not isinstance(additional_inputs['alternate_road_lane_type'], str):
+            errors.append("'alternate_road_lane_type' must be a string.")
 
     # Return the validation result
     is_valid = len(errors) == 0

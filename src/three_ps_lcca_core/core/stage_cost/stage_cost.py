@@ -23,17 +23,23 @@ class StageCostCalculator:
         self.discount_rate = general["discount_rate_percent"]
         self.inflation_rate = general["inflation_rate_percent"]
 
-        self.initial_construction_cost = program_inputs["initial_construction_cost"]
-        self.initial_carbon_cost = program_inputs["initial_carbon_emissions_cost"]
-        self.cost_of_super_structure = program_inputs[
-            "superstructure_construction_cost"
-        ]
-        self.total_scrap_cost = program_inputs["total_scrap_value"]
+        self.initial_construction_cost = program_inputs["initial_construction"]["cost"]
+        self.total_scrap_cost = program_inputs["total_scrap_value_after_demolition"]
         # Road user cost inputs
         self.daily_road_user_cost_with_vehicular_emissions = program_inputs.get(
             "daily_road_user_cost_with_vehicular_emissions"
         )
         self.days_per_month = DAYS_PER_MONTH
+        # Carbon is in kgCO2e; SCC is per tonne in project currency. Used for:
+        #   - initial construction carbon (initial_construction -> emissions_in_kgCO2e)
+        #   - routine maintenance carbon (kgCO2e_per_maintenance)
+        #   - major repair carbon (kgCO2e_per_repair)
+        #   - demolition carbon (kgCO2e_per_demolition)
+        #   - vehicular emissions during closures (_road_user_cost_and_carbon_emissions_cost)
+        self.carbon_cost_per_kg = general["social_cost_of_carbon_per_tco2e"] / 1000
+        # Initial construction carbon (kgCO2e) priced the same way; also used for reconstruction
+        self.initial_carbon_kg = program_inputs["initial_construction"]["emissions_in_kgCO2e"]
+        self.initial_carbon_cost = self.initial_carbon_kg * self.carbon_cost_per_kg
         self.construction_period_in_yrs = general["construction_period_months"] / 12
 
     # ██████╗ ██████╗ ███████╗███████╗███████╗███╗   ██╗████████╗    ██╗    ██╗ ██████╗ ██████╗ ████████╗██╗  ██╗    ███████╗ █████╗  ██████╗████████╗ ██████╗ ██████╗
@@ -79,7 +85,7 @@ class StageCostCalculator:
     def _demolition_duration_in_yrs(self) -> float:
         return (
             self.input_params["end_of_life_stage_costs"]["demolition_and_disposal"][
-                "duration_for_demolition_and_disposal_in_months"
+                "duration_in_months"
             ]
             / 12
         )
@@ -119,16 +125,8 @@ class StageCostCalculator:
         # Total RUC for project duration
         total_ruc = daily_ruc * duration_days
 
-        # Carbon cost
-        try:
-            scc = (
-                self.input_params["general"]["social_cost_of_carbon_per_mtco2e"] / 1000
-            )
-            conv_rate = self.input_params["general"]["currency_conversion"]
-        except KeyError as exc:
-            raise ValueError(f"Missing required input parameter: {exc}") from exc
-
-        total_emission_cost = emission_kg_per_km * duration_days * scc * conv_rate
+        # Carbon cost (SCC via carbon_cost_per_kg)
+        total_emission_cost = emission_kg_per_km * duration_days * self.carbon_cost_per_kg
 
         # Apply Present Worth Factor (SPWF) if given
         if spwf is not None:
@@ -223,11 +221,12 @@ class StageCostCalculator:
             breakdown = {
                 "formulae": {
                     "present_value_of_construction_costs": "initial_cost_of_construction x sum_of_present_worth_factor",
-                    "present_value_of_carbon_costs": "cost_of_initial_carbon_emissions_in x sum_of_present_worth_factor",
+                    "present_value_of_carbon_costs": "initial_construction_emissions_in_kgCO2e x carbon_cost_per_kg x sum_of_present_worth_factor",
                 },
                 "inputs": {
                     "initial_cost_of_construction": self.initial_construction_cost,
-                    "cost_of_initial_carbon_emissions_in": self.initial_carbon_cost,
+                    "initial_construction_emissions_in_kgCO2e": self.initial_carbon_kg,
+                    "carbon_cost_per_kg": self.carbon_cost_per_kg,
                     "sum_of_present_worth_factor": spwi,
                     "duration": duration,
                 },
@@ -266,31 +265,26 @@ class StageCostCalculator:
     # ╚═╝  ╚═╝ ╚═════╝  ╚═════╝    ╚═╝   ╚═╝╚═╝  ╚═══╝╚══════╝    ╚═╝╚═╝  ╚═══╝╚══════╝╚═╝     ╚══════╝ ╚═════╝   ╚═╝   ╚═╝ ╚═════╝ ╚═╝  ╚═══╝     ╚═════╝ ╚═════╝ ╚══════╝   ╚═╝
 
     def _routine_inspection_costs(self) -> Dict[str, Any]:
-        routine = self.input_params["use_stage_cost"]["routine"]["inspection"]
+        routine = self.input_params["stage_costs"]["routine"]["inspection"]
 
-        percentage = routine["percentage_of_initial_construction_cost_per_year"]
+        cost_per_event = routine["cost_per_inspection"]
         interval = routine["interval_in_years"]
 
         pwf = self._sum_of_present_worth_factor(interval)
         present_worth_factor = pwf["value"]
 
-        routine_cost_per_year = self.initial_construction_cost * percentage / 100
-
-        total_cost = routine_cost_per_year * present_worth_factor
+        total_cost = cost_per_event * present_worth_factor
 
         if self.debug:
             breakdown = {
                 "formulae": {
-                    "routine_inspection_cost_per_year": "initial_cost_of_construction x percentage_of_initial_construction_cost_per_year / 100",
-                    "present_value_of_routine_inspection_costs": "routine_inspection_cost_per_year x present_worth_factor",
+                    "present_value_of_routine_inspection_costs": "cost_per_inspection x present_worth_factor",
                 },
                 "inputs": {
-                    "initial_cost_of_construction": self.initial_construction_cost,
-                    "percentage_of_initial_construction_cost_per_year": percentage,
+                    "cost_per_inspection": cost_per_event,
                     "interval_in_years": interval,
                 },
                 "computed_values": {
-                    "routine_inspection_cost_per_year": routine_cost_per_year,
                     "sum_of_present_worth_factor": present_worth_factor,
                 },
                 "sum_of_present_worth_factor_breakdown": pwf["debug"],
@@ -317,41 +311,34 @@ class StageCostCalculator:
     # ╚═╝  ╚═╝╚═╝  ╚═══╝╚═════╝      ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═════╝  ╚═════╝ ╚═╝  ╚═══╝     ╚═════╝ ╚═════╝ ╚══════╝   ╚═╝   ╚══════╝
 
     def _periodic_maintenance_and_carbon_costs(self) -> Dict[str, Any]:
-        routine = self.input_params["use_stage_cost"]["routine"]["maintenance"]
+        routine = self.input_params["stage_costs"]["routine"]["maintenance"]
 
-        percentage = routine["percentage_of_initial_construction_cost_per_year"]
-        carbon_percentage = routine["percentage_of_initial_carbon_emission_cost"]
+        cost_per_event = routine["cost_per_maintenance"]
+        kgCO2e_per_maintenance = routine["kgCO2e_per_maintenance"]
         interval = routine["interval_in_years"]
 
         spwf = self._sum_of_present_worth_factor(interval)
 
-        routine_cost_per_year = self.initial_construction_cost * percentage / 100
+        carbon_cost_per_maintenance = kgCO2e_per_maintenance * self.carbon_cost_per_kg
 
-        routine_carbon_cost_per_year = (
-            self.initial_carbon_cost * carbon_percentage / 100
-        )
-
-        total_cost = routine_cost_per_year * spwf["value"]
-        total_carbon_cost = routine_carbon_cost_per_year * spwf["value"]
+        total_cost = cost_per_event * spwf["value"]
+        total_carbon_cost = carbon_cost_per_maintenance * spwf["value"]
 
         if self.debug:
             breakdown = {
                 "formulae": {
-                    "routine_maintenance_cost_per_year": "initial_cost_of_construction x percentage_of_initial_construction_cost_per_year / 100",
-                    "routine_carbon_cost_per_year": "cost_of_initial_carbon_emissions_in x percentage_of_initial_cabron_emission_cost / 100",
-                    "present_value_of_routine_maintenance_costs": "routine_maintenance_cost_per_year x present_worth_factor",
-                    "present_value_of_routine_carbon_costs": "routine_carbon_cost_per_year x present_worth_factor",
+                    "carbon_cost_per_maintenance": "kgCO2e_per_maintenance x carbon_cost_per_kg",
+                    "present_value_of_routine_maintenance_costs": "cost_per_maintenance x present_worth_factor",
+                    "present_value_of_routine_carbon_costs": "carbon_cost_per_maintenance x present_worth_factor",
                 },
                 "inputs": {
-                    "initial_cost_of_construction": self.initial_construction_cost,
-                    "cost_of_initial_carbon_emissions_in": self.initial_carbon_cost,
-                    "percentage_of_initial_construction_cost_per_year": percentage,
-                    "percentage_of_initial_cabron_emission_cost": carbon_percentage,
+                    "cost_per_maintenance": cost_per_event,
+                    "kgCO2e_per_maintenance": kgCO2e_per_maintenance,
+                    "carbon_cost_per_kg": self.carbon_cost_per_kg,
                     "interval_in_years": interval,
                 },
                 "computed_values": {
-                    "routine_maintenance_cost_per_year": routine_cost_per_year,
-                    "routine_carbon_cost_per_year": routine_carbon_cost_per_year,
+                    "carbon_cost_per_maintenance": carbon_cost_per_maintenance,
                     "sum_of_present_worth_factor": spwf["value"],
                 },
                 "sum_of_present_worth_factor_breakdown": spwf["debug"],
@@ -382,31 +369,25 @@ class StageCostCalculator:
                 - total_major_inspection_costs: The total major inspection costs calculated.
 
         """
-        major_inspection = self.input_params["use_stage_cost"]["major"]["inspection"]
-        inspection_percentage = major_inspection[
-            "percentage_of_initial_construction_cost"
-        ]
+        major_inspection = self.input_params["stage_costs"]["major"]["inspection"]
+        inspection_cost = major_inspection["cost_per_inspection"]
         inspection_interval = major_inspection[
-            "interval_for_repair_and_rehabitation_in_years"
+            "interval_in_years"
         ]
         inspection_spwf = self._sum_of_present_worth_factor(inspection_interval)
 
-        inspection_cost = self.initial_construction_cost * inspection_percentage / 100
         total_inspection_cost = inspection_cost * inspection_spwf["value"]
 
         if self.debug:
             breakdown = {
                 "formulae": {
-                    "major_inspection_cost": "initial_cost_of_construction x percentage_of_initial_construction_cost / 100",
                     "present_value_of_major_inspection_costs": "major_inspection_cost x present_worth_factor",
                 },
                 "inputs": {
-                    "initial_cost_of_construction": self.initial_construction_cost,
-                    "percentage_of_initial_construction_cost_for_inspection": inspection_percentage,
+                    "major_inspection_cost": inspection_cost,
                     "interval_for_repair_and_rehabitation_in_years_for_inspection": inspection_interval,
                 },
                 "computed_values": {
-                    "major_inspection_cost": inspection_cost,
                     "sum_of_present_worth_factor_for_inspection": inspection_spwf[
                         "value"
                     ],
@@ -439,19 +420,15 @@ class StageCostCalculator:
                 - vehicular emission cost
         """
 
-        major_repair = self.input_params["use_stage_cost"]["major"]["repair"]
-        repair_percentage = major_repair["percentage_of_initial_construction_cost"]
-        repair_carbon_percentage = major_repair[
-            "percentage_of_initial_carbon_emission_cost"
-        ]
-        repair_interval = major_repair["interval_for_repair_and_rehabitation_in_years"]
-        repair_duration_months = major_repair["repairs_duration_months"]
+        major_repair = self.input_params["stage_costs"]["major"]["repair"]
+        repair_cost = major_repair["cost_per_repair"]
+        repair_carbon_kg = major_repair["kgCO2e_per_repair"]
+        repair_interval = major_repair["interval_in_years"]
+        repair_duration_months = major_repair["duration_in_months"]
 
         repair_spwf = self._sum_of_present_worth_factor(repair_interval)
 
-        repair_cost = self.initial_construction_cost * repair_percentage / 100
-
-        repair_carbon_cost = self.initial_carbon_cost * repair_carbon_percentage / 100
+        repair_carbon_cost = repair_carbon_kg * self.carbon_cost_per_kg
 
         disruption_days = (
             repair_duration_months * self.days_per_month
@@ -469,24 +446,21 @@ class StageCostCalculator:
         if self.debug:
             breakdown = {
                 "formulae": {
-                    "major_repair_cost": "initial_cost_of_construction x percentage_of_initial_construction_cost / 100",
-                    "major_repair_carbon_cost": "cost_of_initial_carbon_emissions_in x percentage_of_initial_carbon_emission_cost / 100",
+                    "major_repair_carbon_cost": "kgCO2e_per_repair x carbon_cost_per_kg",
                     "present_value_of_major_repair_costs": "major_repair_cost x present_worth_factor",
                     "present_value_of_major_repair_carbon_costs": "major_repair_carbon_cost x present_worth_factor",
                     "road_user_cost": "calculated based on disruption duration and daily road user cost",
                     "vehicular_emission_cost": "calculated based on disruption duration and daily vehicular emission cost",
                 },
                 "inputs": {
-                    "initial_cost_of_construction": self.initial_construction_cost,
-                    "cost_of_initial_carbon_emissions_in": self.initial_carbon_cost,
-                    "percentage_of_initial_construction_cost_for_repair": repair_percentage,
-                    "percentage_of_initial_carbon_emission_cost": repair_carbon_percentage,
+                    "major_repair_cost": repair_cost,
+                    "kgCO2e_per_repair": repair_carbon_kg,
+                    "carbon_cost_per_kg": self.carbon_cost_per_kg,
                     "interval_for_repair_and_rehabitation_in_years_for_repair": repair_interval,
                     "repairs_duration_months": repair_duration_months,
                     "disruption_days": disruption_days,
                 },
                 "computed_values": {
-                    "major_repair_cost": repair_cost,
                     "major_repair_carbon_cost": repair_carbon_cost,
                     "sum_of_present_worth_factor_for_repair": repair_spwf["value"],
                     "road_user_cost": road_user_cost,
@@ -519,32 +493,22 @@ class StageCostCalculator:
     # ██████╔╝███████╗██║  ██║██║  ██║██║██║ ╚████║╚██████╔╝    ██║  ██║██║ ╚████║██████╔╝    ███████╗██╔╝ ██╗██║     ██║  ██║██║ ╚████║███████║██║╚██████╔╝██║ ╚████║    ╚█████╔╝╚██████╔╝██║██║ ╚████║   ██║
     # ╚═════╝ ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚═╝  ╚═══╝ ╚═════╝     ╚═╝  ╚═╝╚═╝  ╚═══╝╚═════╝     ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝╚═╝  ╚═══╝╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝     ╚════╝  ╚═════╝ ╚═╝╚═╝  ╚═══╝   ╚═╝
 
-    def _replacement_costs_for_bearing_and_expansion_joint(self) -> Dict[str, Any]:
+    def _replacement_costs(self, component: str) -> Dict[str, Any]:
         """
-        This function calculates the replacement costs for bearings and expansion joints,
-        including road user costs and vehicular emission costs associated with the replacement process.
+        This function calculates the replacement costs for one component
+        (stage_costs key "replacement_of_bearings" or "replacement_of_expansion_joints"), including road user costs and vehicular emission costs associated with the replacement process.
         Returns:
             dict: A dictionary containing the breakdown of costs and total costs.
         Features:
-            - Calculates replacement costs based on a percentage of the superstructure cost.
+            - Uses the given cost per replacement.
             - Computes the sum of present worth factor for the replacement intervals.
             - Estimates road user costs and vehicular emission costs during the replacement duration.
             - if debug mode is enabled, provides a detailed breakdown of the calculations.
         """
-        cost_of_super_structure = self.cost_of_super_structure
-        percentage_of_super_structure_cost = self.input_params["use_stage_cost"][
-            "replacement_costs_for_bearing_and_expansion_joint"
-        ]["percentage_of_super_structure_cost"]
-        interval_for_replacement_in_years = self.input_params["use_stage_cost"][
-            "replacement_costs_for_bearing_and_expansion_joint"
-        ]["interval_of_replacement_in_years"]
-        duration_of_replacement_in_days = self.input_params["use_stage_cost"][
-            "replacement_costs_for_bearing_and_expansion_joint"
-        ]["duration_of_replacement_in_days"]
+        replacement_cost = self.input_params["stage_costs"][component]["cost_per_replacement"]
+        interval_for_replacement_in_years = self.input_params["stage_costs"][component]["interval_in_years"]
+        duration_of_replacement_in_days = self.input_params["stage_costs"][component]["duration_in_days"]
         spwf = self._sum_of_present_worth_factor(interval_for_replacement_in_years)
-        replacement_cost = (
-            cost_of_super_structure * percentage_of_super_structure_cost
-        ) / 100
         total_replacement_cost = replacement_cost * spwf["value"]
         road_user_cost_data = self._road_user_cost_and_carbon_emissions_cost(
             duration_days=duration_of_replacement_in_days, spwf=spwf["value"]
@@ -555,19 +519,16 @@ class StageCostCalculator:
         if self.debug:
             breakdown = {
                 "formulae": {
-                    "replacement_cost": "cost_of_super_structure x percentage_of_super_structure_cost / 100",
                     "present_value_of_replacement_costs": "replacement_cost x present_worth_factor",
                     "road_user_cost": "calculated based on duration of replacement and daily road user cost",
                     "vehicular_emission_cost": "calculated based on duration of replacement and daily vehicular emission cost",
                 },
                 "inputs": {
-                    "cost_of_super_structure": cost_of_super_structure,
-                    "percentage_of_super_structure_cost": percentage_of_super_structure_cost,
+                    "cost_per_replacement": replacement_cost,
                     "interval_for_replacement_in_years": interval_for_replacement_in_years,
                     "duration_of_replacement_in_days": duration_of_replacement_in_days,
                 },
                 "computed_values": {
-                    "replacement_cost": replacement_cost,
                     "sum_of_present_worth_factor_for_replacement": spwf["value"],
                     "road_user_cost": road_user_cost,
                     "vehicular_emission_cost": vehicular_emission_cost,
@@ -604,25 +565,16 @@ class StageCostCalculator:
         Returns:
             dict: A dictionary containing the total demolition and disposal costs, total demolition and disposal carbon costs
         """
-        percentage_of_initial_construction_cost = self.input_params[
-            "end_of_life_stage_costs"
-        ]["demolition_and_disposal"]["percentage_of_initial_construction_cost"]
-        percentage_of_initial_carbon_emission_cost = self.input_params[
-            "end_of_life_stage_costs"
-        ]["demolition_and_disposal"]["percentage_of_initial_carbon_emission_cost"]
-        demolition_cost = (
-            self.initial_construction_cost * percentage_of_initial_construction_cost
-        ) / 100
-        demolition_carbon_cost = (
-            self.initial_carbon_cost * percentage_of_initial_carbon_emission_cost
-        ) / 100
+        demolition = self.input_params["end_of_life_stage_costs"]["demolition_and_disposal"]
+        demolition_cost = demolition["cost_per_demolition"]
+        demolition_carbon_kg = demolition["kgCO2e_per_demolition"]
+        demolition_carbon_cost = demolition_carbon_kg * self.carbon_cost_per_kg
 
         if self.debug:
             return {
                 "breakdown": {
                     "formulae": {
-                        "demolition_cost": "initial_cost_of_construction x percentage_of_initial_construction_cost / 100",
-                        "demolition_carbon_cost": "cost_of_initial_carbon_emissions_in x percentage_of_initial_carbon_emission_cost / 100",
+                        "demolition_carbon_cost": "kgCO2e_per_demolition x carbon_cost_per_kg",
                         "cost_of_reconstruction_after_demolition": "initial_cost_of_construction",
                         "present_value_of_demolition_costs": "demolition_cost x demolition_spwi",
                         "present_value_of_demolition_carbon_costs": "demolition_carbon_cost x demolition_spwi",
@@ -630,12 +582,11 @@ class StageCostCalculator:
                     },
                     "inputs": {
                         "initial_cost_of_construction": self.initial_construction_cost,
-                        "cost_of_initial_carbon_emissions_in": self.initial_carbon_cost,
-                        "percentage_of_initial_construction_cost": percentage_of_initial_construction_cost,
-                        "percentage_of_initial_carbon_emission_cost": percentage_of_initial_carbon_emission_cost,
+                        "demolition_cost": demolition_cost,
+                        "kgCO2e_per_demolition": demolition_carbon_kg,
+                        "carbon_cost_per_kg": self.carbon_cost_per_kg,
                     },
                     "computed_values": {
-                        "demolition_cost": demolition_cost,
                         "demolition_carbon_cost": demolition_carbon_cost,
                         "demolition_spwi": demolition_spwi,
                     },
@@ -666,7 +617,7 @@ class StageCostCalculator:
         """
         duration_of_demolition_in_days = (
             self.input_params["end_of_life_stage_costs"]["demolition_and_disposal"][
-                "duration_for_demolition_and_disposal_in_months"
+                "duration_in_months"
             ]
             * self.days_per_month
         )
@@ -773,9 +724,8 @@ class StageCostCalculator:
         )
         major_inspection_costs = self._major_inspection_costs()
         repair_cost_summary = self._major_repair_cost_breakdown()
-        replacement_costs_for_bearing_and_expansion_joint = (
-            self._replacement_costs_for_bearing_and_expansion_joint()
-        )
+        bearings = self._replacement_costs("replacement_of_bearings")
+        expansion_joints = self._replacement_costs("replacement_of_expansion_joints")
 
         if self.debug:
             dump_to_file(
@@ -785,7 +735,8 @@ class StageCostCalculator:
                     "routine_maintenance_and_carbon_costs": periodic_maintenance_and_carbon_costs,
                     "major_inspection_costs": major_inspection_costs,
                     "major_repair_carbon_and_road_user_costs": repair_cost_summary,
-                    "replacement_costs_for_bearing_and_expansion_joint": replacement_costs_for_bearing_and_expansion_joint,
+                    "replacement_of_bearings": bearings,
+                    "replacement_of_expansion_joints": expansion_joints,
                 },
             )
 
@@ -799,9 +750,8 @@ class StageCostCalculator:
                     "total_major_inspection_costs"
                 ],
                 "major_repair_cost": repair_cost_summary["total_major_repair_costs"],
-                "replacement_costs_for_bearing_and_expansion_joint": replacement_costs_for_bearing_and_expansion_joint[
-                    "total_replacement_costs"
-                ],
+                "replacement_costs_for_bearings": bearings["total_replacement_costs"],
+                "replacement_costs_for_expansion_joints": expansion_joints["total_replacement_costs"],
             },
             "environmental": {
                 "periodic_carbon_costs": periodic_maintenance_and_carbon_costs[
@@ -813,17 +763,15 @@ class StageCostCalculator:
                 "major_repair_vehicular_emission_costs": repair_cost_summary[
                     "total_major_repair_vehicular_emission_costs"
                 ],
-                "vehicular_emission_costs_for_replacement_of_bearing_and_expansion_joint": replacement_costs_for_bearing_and_expansion_joint[
-                    "total_replacement_vehicular_emission_costs"
-                ],
+                "vehicular_emission_costs_for_replacement_of_bearings": bearings["total_replacement_vehicular_emission_costs"],
+                "vehicular_emission_costs_for_replacement_of_expansion_joints": expansion_joints["total_replacement_vehicular_emission_costs"],
             },
             "social": {
                 "major_repair_road_user_costs": repair_cost_summary[
                     "total_major_repair_road_user_costs"
                 ],
-                "road_user_costs_for_replacement_of_bearing_and_expansion_joint": replacement_costs_for_bearing_and_expansion_joint[
-                    "total_replacement_road_user_costs"
-                ],
+                "road_user_costs_for_replacement_of_bearings": bearings["total_replacement_road_user_costs"],
+                "road_user_costs_for_replacement_of_expansion_joints": expansion_joints["total_replacement_road_user_costs"],
             },
         }
 

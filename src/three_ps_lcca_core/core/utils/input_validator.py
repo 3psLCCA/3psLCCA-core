@@ -1,7 +1,6 @@
 from ..road_user_cost.carriage_width_info.carriagewayStandards import (
     CarriagewayStandards,
 )
-from ...constants import DAYS_IN_YEAR, DAYS_PER_MONTH
 
 # def ironclad_validator(data, suggestions, wpi):
 #     """
@@ -24,8 +23,7 @@ from ...constants import DAYS_IN_YEAR, DAYS_PER_MONTH
 #         "inflation_rate_percent",
 #         "interest_rate_percent",
 #         "investment_ratio",
-#         "social_cost_of_carbon_per_mtco2e",
-#         "currency_conversion",
+#         "social_cost_of_carbon_per_tco2e",
 #         "construction_period_months",
 #         "working_days_per_month",
 #         "use_global_road_user_calculations",
@@ -37,7 +35,7 @@ from ...constants import DAYS_IN_YEAR, DAYS_PER_MONTH
 #         "road_fall_m_per_km",
 #         "additional_reroute_distance_km",
 #         "additional_travel_time_min",
-#         "crash_rate_accidents_per_million_km",
+#         "crash_rate_accidents_per_million_road_km_per_day",
 #         "work_zone_multiplier",
 #         "hourly_capacity",
 #         "force_free_flow_off_peak",
@@ -45,22 +43,22 @@ from ...constants import DAYS_IN_YEAR, DAYS_PER_MONTH
 #     ]
 
 #     MAINT_REQUIRED_PATHS = [
-#         "use_stage_cost -> routine -> inspection -> percentage_of_initial_construction_cost_per_year",
+#         "use_stage_cost -> routine -> inspection -> cost_per_inspection",
 #         "use_stage_cost -> routine -> inspection -> interval_in_years",
-#         "use_stage_cost -> routine -> maintenance -> percentage_of_initial_construction_cost_per_year",
-#         "use_stage_cost -> routine -> maintenance -> percentage_of_initial_carbon_emission_cost",
+#         "use_stage_cost -> routine -> maintenance -> cost_per_maintenance",
+#         "use_stage_cost -> routine -> maintenance -> kgCO2e_per_maintenance",
 #         "use_stage_cost -> routine -> maintenance -> interval_in_years",
-#         "use_stage_cost -> major -> inspection -> percentage_of_initial_construction_cost",
+#         "use_stage_cost -> major -> inspection -> cost_per_inspection",
 #         "use_stage_cost -> major -> inspection -> interval_for_repair_and_rehabitation_in_years",
-#         "use_stage_cost -> major -> repair -> percentage_of_initial_construction_cost",
-#         "use_stage_cost -> major -> repair -> percentage_of_initial_carbon_emission_cost",
+#         "use_stage_cost -> major -> repair -> cost_per_repair",
+#         "use_stage_cost -> major -> repair -> kgCO2e_per_repair",
 #         "use_stage_cost -> major -> repair -> interval_for_repair_and_rehabitation_in_years",
 #         "use_stage_cost -> major -> repair -> repairs_duration_months",
-#         "use_stage_cost -> replacement_costs_for_bearing_and_expansion_joint -> percentage_of_super_structure_cost",
+#         "use_stage_cost -> replacement_costs_for_bearing_and_expansion_joint -> cost_per_replacement",
 #         "use_stage_cost -> replacement_costs_for_bearing_and_expansion_joint -> interval_of_replacement_in_years",
 #         "use_stage_cost -> replacement_costs_for_bearing_and_expansion_joint -> duration_of_replacement_in_days",
-#         "end_of_life_stage_costs -> demolition_and_disposal -> percentage_of_initial_construction_cost",
-#         "end_of_life_stage_costs -> demolition_and_disposal -> percentage_of_initial_carbon_emission_cost",
+#         "end_of_life_stage_costs -> demolition_and_disposal -> cost_per_demolition",
+#         "end_of_life_stage_costs -> demolition_and_disposal -> kgCO2e_per_demolition",
 #         "end_of_life_stage_costs -> demolition_and_disposal -> duration_for_demolition_and_disposal_in_months",
 #     ]
 
@@ -118,7 +116,7 @@ from ...constants import DAYS_IN_YEAR, DAYS_PER_MONTH
 
 #     if is_global is False:
 #         trd = data.get("traffic_and_road_data", {})
-#         add_in = trd.get("additional_inputs", {})
+#         add_in = trd.get("road_and_detour", {})
 #         veh_data = trd.get("vehicle_data", {})
 #         sev_dist = trd.get("accident_severity_distribution", {})
 
@@ -133,7 +131,7 @@ from ...constants import DAYS_IN_YEAR, DAYS_PER_MONTH
 #             l["code"]
 #             for l in suggestions.get("road_geometry", {}).get("lane_types", [])
 #         ]
-#         input_lane_code = add_in.get("alternate_road_carriageway")
+#         input_lane_code = add_in.get("alternate_road_lane_type")
 #         if input_lane_code not in valid_lane_codes:
 #             report["errors"].append(
 #                 f"Geometry Error: '{input_lane_code}' is not a valid alternate_road_carriageway. Expected one of {valid_lane_codes}."
@@ -185,24 +183,24 @@ from ...constants import DAYS_IN_YEAR, DAYS_PER_MONTH
 
 #             v_vals = veh_data[code]
 #             total_adt += v_vals.get("vehicles_per_day", 0)
-#             acc_total += v_vals.get("accident_percentage", 0)
+#             acc_total += v_vals.get("accident_share_percent", 0)
 
 #             for attr in [
 #                 "vehicles_per_day",
-#                 "carbon_emissions_kgCO2e_per_km",
-#                 "accident_percentage",
+#                 "kgCO2e_per_km",
+#                 "accident_share_percent",
 #             ]:
 #                 check_num(v_vals.get(attr), f"vehicle_data -> {code} -> {attr}")
 
 #             if code.lower() in ["mcv", "hcv"]:
-#                 if "pwr" not in v_vals:
+#                 if "power_weight_ratio" not in v_vals:
 #                     report["errors"].append(
-#                         f"Missing PWR: '{code}' requires 'pwr' field."
+#                         f"Missing PWR: '{code}' requires 'power_weight_ratio' field."
 #                     )
 #                 else:
-#                     check_num(v_vals.get("pwr"), f"vehicle_data -> {code} -> pwr")
+#                     check_num(v_vals.get("power_weight_ratio"), f"vehicle_data -> {code} -> pwr")
 
-#             lookup_key = "o_buses" if code == "d_buses" else code
+#             lookup_key = "ordinary_buses" if code == "deluxe_buses" else code
 #             if lookup_key not in prop_damage_wpi:
 #                 report["errors"].append(
 #                     f"WPI Error: Missing property damage index for '{lookup_key}'."
@@ -253,26 +251,21 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
     gp = input["general_parameters"]
     is_global = gp["use_global_road_user_calculations"]
 
-    if gp.get("days_per_month") is not None:
-        report["warnings"].append(
-            f"general_parameters -> days_per_month ({gp['days_per_month']}) is no longer an input and was "
-            f"ignored: a month is fixed at {DAYS_IN_YEAR}/12 = {DAYS_PER_MONTH:.4f} days."
-        )
-
     # --------------------------------------------------
     # USE-STAGE INTERVALS (an interval >= service life never happens -> cost is 0)
     # --------------------------------------------------
 
-    use = input.get("maintenance_and_stage_parameters", {}).get("use_stage_cost", {})
+    use = input.get("maintenance_and_stage_parameters", {}).get("stage_costs", {})
     service_life = gp.get("service_life_years")
     intervals = {
         "routine -> inspection": use.get("routine", {}).get("inspection", {}).get("interval_in_years"),
         "routine -> maintenance": use.get("routine", {}).get("maintenance", {}).get("interval_in_years"),
-        "major -> inspection": use.get("major", {}).get("inspection", {}).get("interval_for_repair_and_rehabitation_in_years"),
-        "major -> repair": use.get("major", {}).get("repair", {}).get("interval_for_repair_and_rehabitation_in_years"),
-        "replacement_costs_for_bearing_and_expansion_joint": use.get(
-            "replacement_costs_for_bearing_and_expansion_joint", {}
-        ).get("interval_of_replacement_in_years"),
+        "major -> inspection": use.get("major", {}).get("inspection", {}).get("interval_in_years"),
+        "major -> repair": use.get("major", {}).get("repair", {}).get("interval_in_years"),
+        "replacement_of_bearings": use.get("replacement_of_bearings", {}).get("interval_in_years"),
+        "replacement_of_expansion_joints": use.get("replacement_of_expansion_joints", {}).get(
+            "interval_in_years"
+        ),
     }
     # Each item is computed once per occurrence: cap the count so a tiny interval or a huge
     # analysis period is rejected instead of running for hours
@@ -288,7 +281,7 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
     for name, interval in intervals.items():
         if interval is not None and service_life is not None and interval >= service_life:
             report["warnings"].append(
-                f"use_stage_cost -> {name}: interval ({interval} years) is not shorter than "
+                f"stage_costs -> {name}: interval ({interval} years) is not shorter than "
                 f"service life ({service_life} years), so it never happens and its cost is 0."
             )
 
@@ -315,7 +308,7 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
         return report
 
     trd = input["traffic_and_road_data"]
-    add_in = trd["additional_inputs"]
+    add_in = trd["road_and_detour"]
     veh_data = trd["vehicle_data"]
 
     # --------------------------------------------------
@@ -334,9 +327,9 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
         l["code"] for l in suggestions.get("road_geometry", {}).get("lane_types", [])
     ]
 
-    if add_in["alternate_road_carriageway"] not in valid_lane_codes:
+    if add_in["alternate_road_lane_type"] not in valid_lane_codes:
         report["errors"].append(
-            f"Geometry Error: '{add_in['alternate_road_carriageway']}' "
+            f"Geometry Error: '{add_in['alternate_road_lane_type']}' "
             f"is not valid. Expected one of {valid_lane_codes}."
         )
 
@@ -346,7 +339,7 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
 
     try:
         std_capacity = CarriagewayStandards.get_capacity(
-            add_in["alternate_road_carriageway"]
+            add_in["alternate_road_lane_type"]
         )
 
         if add_in["hourly_capacity"] != std_capacity:
@@ -404,7 +397,7 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
 
         # Vehicle mapping — vehicle must exist as a top-level key in WPI block
         for code in veh_data.keys():
-            lookup_key = "o_buses" if code == "d_buses" else code
+            lookup_key = "ordinary_buses" if code == "deluxe_buses" else code
             if lookup_key not in wpi_block:
                 report["errors"].append(
                     f"WPI Error: Missing WPI entry for vehicle '{lookup_key}'."

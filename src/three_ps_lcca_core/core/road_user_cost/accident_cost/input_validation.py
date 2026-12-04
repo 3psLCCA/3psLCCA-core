@@ -24,7 +24,8 @@ def validate_accident_input(traffic_input: dict, wpi: dict) -> tuple[bool, list[
 
         # Ensure WPI has medical cost indices for these severities
         sample_vehicle = next(iter(wpi.get('WPI', {}).values()), {})
-        for severity, value in sev_dist.items():
+        for key, value in sev_dist.items():
+            severity = key.removesuffix("_percent")  # input minor_percent -> WPI key minor
             if not isinstance(value, (int, float)) or value < 0:
                 errors.append(
                     f"Invalid percentage for severity '{severity}': {value}")
@@ -60,13 +61,13 @@ def validate_accident_input(traffic_input: dict, wpi: dict) -> tuple[bool, list[
                     f"Missing WPI property damage index for vehicle key: '{lookup_key}'.")
 
     # 4. Validate Additional Inputs for Calculation
-    add_in = traffic_input.get('additional_inputs')
+    add_in = traffic_input.get('road_and_detour')
     if not isinstance(add_in, dict):
-        errors.append("'additional_inputs' must be a dictionary.")
+        errors.append("'road_and_detour' must be a dictionary.")
     else:
         required_params = [
             "additional_reroute_distance_km",
-            "crash_rate_accidents_per_million_km",
+            "crash_rate_accidents_per_million_road_km_per_day",
             "work_zone_multiplier"
         ]
         for param in required_params:

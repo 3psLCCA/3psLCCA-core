@@ -31,30 +31,27 @@ OK, RAISE, EITHER = "ok", "raise", "either"
 CLEAR_ERRORS = (ValueError, TypeError, KeyError)
 TIMEOUT_S = 90
 
-CC = {
-    "initial_construction_cost": 12843979.44,
-    "initial_carbon_emissions_cost": 2065434.91,
-    "superstructure_construction_cost": 9356038.92,
-    "total_scrap_value": 2164095.02,
-}
+# construction costs are a section of the input (same values in both examples)
+CC = copy.deepcopy(Input["construction_costs"])
 
 BASES = {"L": Input, "G": Input_global}
 
 GP = ("general_parameters",)
 TR = ("traffic_and_road_data",)
 VD = TR + ("vehicle_data",)
-AI = TR + ("additional_inputs",)
+AI = TR + ("road_and_detour",)
 SEV = TR + ("accident_severity_distribution",)
 MSP = ("maintenance_and_stage_parameters",)
-USC = MSP + ("use_stage_cost",)
+USC = MSP + ("stage_costs",)
 RI = USC + ("routine", "inspection")
 RM = USC + ("routine", "maintenance")
 MI = USC + ("major", "inspection")
 MR = USC + ("major", "repair")
-BJ = USC + ("replacement_costs_for_bearing_and_expansion_joint",)
+BJ = USC + ("replacement_of_bearings",)
+EJ = USC + ("replacement_of_expansion_joints",)
 EOL = MSP + ("end_of_life_stage_costs", "demolition_and_disposal")
 RUC = ("daily_road_user_cost_with_vehicular_emissions",)
-REHAB = "interval_for_repair_and_rehabitation_in_years"
+REHAB = "interval_in_years"
 
 
 class _Del:
@@ -92,14 +89,20 @@ def build(base, muts=()):
 
 
 def call(inp, cc="default", wpi="default", debug=False, timeout=TIMEOUT_S):
-    """Call the engine in a daemon thread so a hang fails instead of blocking the suite."""
-    cc = copy.deepcopy(CC) if isinstance(cc, str) and cc == "default" else cc
+    """Call the engine in a daemon thread so a hang fails instead of blocking the suite.
+    cc, when given, replaces inp["construction_costs"] (DEL removes the section)."""
+    if not (isinstance(cc, str) and cc == "default"):
+        inp = dict(inp)
+        if cc is DEL:
+            inp.pop("construction_costs", None)
+        else:
+            inp["construction_costs"] = cc
     w = copy.deepcopy(WPI) if wpi == "default" else wpi
     box = {}
 
     def target():
         try:
-            box["result"] = run_full_lcc_analysis(inp, cc, wpi=w, debug=debug)
+            box["result"] = run_full_lcc_analysis(inp, wpi=w, debug=debug)
         except BaseException as e:  # noqa: BLE001
             box["error"] = e
 
@@ -239,11 +242,11 @@ SPELLING = [
     case("L-misspell-vehicles_per_days", "L",
          [(VD + ("big_cars", "vehicles_per_day"), Rename("vehicles_per_days"))], RAISE),
     case("G-misspell-total_daily_RUC", "G", [(RUC + ("total_daily_ruc",), Rename("total_daily_RUC"))], RAISE),
-    case("L-misspell-severity-fatall", "L", [(SEV + ("fatal",), Rename("fatall"))], RAISE),
+    case("L-misspell-severity-fatall", "L", [(SEV + ("fatal_percent",), Rename("fatall_percent"))], RAISE),
     case("L-misspell-end_of_life_stage_cost", "L",
          [(MSP + ("end_of_life_stage_costs",), Rename("end_of_life_stage_cost"))], RAISE),
     case("L-misspell-bearing-block", "L",
-         [(BJ, Rename("replacement_cost_for_bearing_and_expansion_joint"))], RAISE),
+         [(BJ, Rename("replacement_of_bearing"))], RAISE),
     # ASSUMPTION: unknown extra keys are ignored (possibly with a warning)
     case("L-extra-top-level-key", "L", [(("zzz_unknown",), {"a": 1})], OK),
     case("G-extra-general-key", "G", [(GP + ("colour",), "blue")], RAISE),  # unknown keys are rejected (catches misspellings)
@@ -256,24 +259,27 @@ MISSING_BLOCKS = [
     case("G-missing-general_parameters", "G", [(GP, DEL)], RAISE),
     case("L-missing-maintenance_block", "L", [(MSP, DEL)], RAISE),
     case("G-missing-maintenance_block", "G", [(MSP, DEL)], RAISE),
-    case("L-missing-use_stage_cost", "L", [(USC, DEL)], RAISE),
+    case("L-missing-stage_costs", "L", [(USC, DEL)], RAISE),
     case("L-missing-end_of_life", "L", [(MSP + ("end_of_life_stage_costs",), DEL)], RAISE),
     case("L-missing-routine", "L", [(USC + ("routine",), DEL)], RAISE),
     case("L-missing-major", "L", [(USC + ("major",), DEL)], RAISE),
     case("G-missing-bearing-block", "G", [(BJ, DEL)], RAISE),
+    case("G-missing-expansion-joint-block", "G", [(EJ, DEL)], RAISE),
+    case("G-old-combined-replacement-key", "G",
+         [(BJ, Rename("replacement_costs_for_bearing_and_expansion_joint")), (EJ, DEL)], RAISE),
     case("L-missing-routine-inspection", "L", [(RI, DEL)], RAISE),
     case("L-missing-major-repair", "L", [(MR, DEL)], RAISE),
     case("L-missing-demolition", "L", [(EOL, DEL)], RAISE),
     case("L-missing-traffic-block", "L", [(TR, DEL)], RAISE),
     case("L-missing-vehicle_data", "L", [(VD, DEL)], RAISE),
-    case("L-missing-additional_inputs", "L", [(AI, DEL)], RAISE),
+    case("L-missing-road_and_detour", "L", [(AI, DEL)], RAISE),
     case("L-missing-severity", "L", [(SEV, DEL)], RAISE),
     case("G-missing-daily-ruc-block", "G", [(RUC, DEL)], RAISE),
     case("G-missing-total_carbon_emission", "G", [(RUC + ("total_carbon_emission",), DEL)], RAISE),
     case("G-missing-total_emission_kgCO2e", "G",
          [(RUC + ("total_carbon_emission", "total_emission_kgCO2e"), DEL)], RAISE),
     case("G-missing-total_daily_ruc", "G", [(RUC + ("total_daily_ruc",), DEL)], RAISE),
-    case("L-block-is-None-use_stage_cost", "L", [(USC, None)], RAISE),
+    case("L-block-is-None-stage_costs", "L", [(USC, None)], RAISE),
     case("L-block-is-list-vehicle_data", "L", [(VD, [])], RAISE),
     case("G-block-is-string-general", "G", [(GP, "general")], RAISE),
 ]
@@ -294,7 +300,7 @@ def _leaves(d, prefix=()):
 
 GP_KEYS = list(Input["general_parameters"])
 MAINT_LEAVES = list(_leaves(Input["maintenance_and_stage_parameters"], MSP))
-AI_KEYS = list(Input["traffic_and_road_data"]["additional_inputs"])
+AI_KEYS = list(Input["traffic_and_road_data"]["road_and_detour"])
 
 
 @pytest.mark.parametrize("base", ["L", "G"])
@@ -310,15 +316,10 @@ def test_day_constants():
     assert DAYS_PER_MONTH == pytest.approx(DAYS_IN_YEAR / 12)
 
 
-@pytest.mark.parametrize("base", ["L", "G"])
-def test_days_per_month_ignored_with_warning(base):
-    # sending days_per_month warns and does not change any result
-    sent = call(build(base, [(GP + ("days_per_month",), 20)]))
-    plain = call(build(base))
-    assert any("days_per_month" in w and f"{DAYS_PER_MONTH:.4f}" in w for w in sent["warnings"])
-    assert not any("days_per_month" in w for w in plain["warnings"])
-    sent.pop("warnings"), plain.pop("warnings")
-    assert sent == plain
+@pytest.mark.parametrize("old_key,val", [("days_per_month", 30), ("currency_conversion", 88.73),
+                                         ("social_cost_of_carbon_per_mtco2e", 86.4)])
+def test_removed_general_fields_rejected(old_key, val):
+    check(RAISE, build("L", [(GP + (old_key,), val)]))
 
 
 @pytest.mark.parametrize("path", MAINT_LEAVES, ids=["/".join(p[2:]) for p in MAINT_LEAVES])
@@ -329,18 +330,18 @@ def test_missing_maintenance_leaf(path):
 
 @pytest.mark.parametrize("key", AI_KEYS)
 def test_missing_additional_input(key):
-    # ASSUMPTION: every additional_inputs key in the example is required
+    # ASSUMPTION: every road_and_detour key in the example is required
     check(RAISE, build("L", [(AI + (key,), DEL)]))
 
 
-@pytest.mark.parametrize("key", ["vehicles_per_day", "carbon_emissions_kgCO2e_per_km", "accident_percentage"])
+@pytest.mark.parametrize("key", ["vehicles_per_day", "kgCO2e_per_km", "accident_share_percent"])
 def test_missing_vehicle_field(key):
     check(RAISE, build("L", [(VD + ("small_cars", key), DEL)]))
 
 
 def test_missing_pwr_on_hcv():
-    # ASSUMPTION: pwr is required for hcv/mcv
-    check(RAISE, build("L", [(VD + ("hcv", "pwr"), DEL)]))
+    # ASSUMPTION: power_weight_ratio is required for hcv/mcv
+    check(RAISE, build("L", [(VD + ("hcv", "power_weight_ratio"), DEL)]))
 
 
 # ---------------------------------------------------------------------------
@@ -389,14 +390,12 @@ GP_VALUES = [
     case("working_days-gt-days_per_month", "L", [(GP + ("working_days_per_month",), 31)], RAISE),
     case("working_days-eq-DAYS_PER_MONTH", "G", [(GP + ("working_days_per_month",), DAYS_PER_MONTH)], OK),
     case("working_days-just-over-DAYS_PER_MONTH", "L", [(GP + ("working_days_per_month",), DAYS_PER_MONTH + 1e-6)], RAISE),
-    # days_per_month is no longer an input: sent anyway, it is ignored (with a warning)
-    case("days_per_month-ignored-L", "L", [(GP + ("days_per_month",), 30)], OK),
-    case("days_per_month-ignored-G", "G", [(GP + ("days_per_month",), 45)], OK),
-    case("currency-0", "L", [(GP + ("currency_conversion",), 0)], RAISE),
-    case("currency-neg", "G", [(GP + ("currency_conversion",), -88.73)], RAISE),
-    case("scc-0", "L", [(GP + ("social_cost_of_carbon_per_mtco2e",), 0)], OK),
-    case("scc-neg", "G", [(GP + ("social_cost_of_carbon_per_mtco2e",), -86.4)], RAISE),
-    case("scc-tiny", "G", [(GP + ("social_cost_of_carbon_per_mtco2e",), 1e-12)], OK),
+    case("scc-0", "L", [(GP + ("social_cost_of_carbon_per_tco2e",), 0)], OK),
+    case("scc-neg", "G", [(GP + ("social_cost_of_carbon_per_tco2e",), -7666.272)], RAISE),
+    case("scc-tiny", "G", [(GP + ("social_cost_of_carbon_per_tco2e",), 1e-12)], OK),
+    case("scc-str", "L", [(GP + ("social_cost_of_carbon_per_tco2e",), "7666")], RAISE),
+    case("scc-old-name-only", "L", [(GP + ("social_cost_of_carbon_per_tco2e",), DEL),
+                                    (GP + ("social_cost_of_carbon_per_mtco2e",), 86.4)], RAISE),
     case("working_days-float", "G", [(GP + ("working_days_per_month",), 25.5)], OK),
     # rates
     case("discount-eq-inflation", "L", [(GP + ("discount_rate_percent",), 5.15)], OK),
@@ -440,7 +439,8 @@ def gp(**kv):
 
 def every_year(base):
     return [(RI + ("interval_in_years",), 1), (RM + ("interval_in_years",), 1),
-            (MI + (REHAB,), 1), (MR + (REHAB,), 1), (BJ + ("interval_of_replacement_in_years",), 1)]
+            (MI + (REHAB,), 1), (MR + (REHAB,), 1), (BJ + ("interval_in_years",), 1),
+            (EJ + ("interval_in_years",), 1)]
 
 
 TIMELINE = [
@@ -481,30 +481,31 @@ TIMELINE = [
     case("L-everything-every-year", "L", every_year("L"), OK),
     case("G-everything-every-year-service5", "G", every_year("G") + gp(service_life_years=5, analysis_period_years=30), OK),
     # repair / bearing durations longer than intervals
-    case("G-repair_duration_gt_interval", "G", [(MR + (REHAB,), 2), (MR + ("repairs_duration_months",), 36)], OK),
-    case("L-repair_duration_gt_interval", "L", [(MR + (REHAB,), 1), (MR + ("repairs_duration_months",), 18)], OK),
-    case("G-repair_duration_gt_service_life", "G", [(MR + ("repairs_duration_months",), 1200)], OK),
-    case("G-bearing_duration_gt_interval", "G", [(BJ + ("interval_of_replacement_in_years",), 1),
-                                                 (BJ + ("duration_of_replacement_in_days",), 500)], OK),
-    case("L-bearing_duration_gt_interval", "L", [(BJ + ("interval_of_replacement_in_years",), 1),
-                                                 (BJ + ("duration_of_replacement_in_days",), 400)], OK),
+    case("G-repair_duration_gt_interval", "G", [(MR + (REHAB,), 2), (MR + ("duration_in_months",), 36)], OK),
+    case("L-repair_duration_gt_interval", "L", [(MR + (REHAB,), 1), (MR + ("duration_in_months",), 18)], OK),
+    case("G-repair_duration_gt_service_life", "G", [(MR + ("duration_in_months",), 1200)], OK),
+    case("G-bearing_duration_gt_interval", "G", [(BJ + ("interval_in_years",), 1),
+                                                 (BJ + ("duration_in_days",), 500)], OK),
+    case("L-bearing_duration_gt_interval", "L", [(BJ + ("interval_in_years",), 1),
+                                                 (BJ + ("duration_in_days",), 400)], OK),
     case("G-demolition_gt_service_life", "G", gp(service_life_years=10, analysis_period_years=60) +
-         [(EOL + ("duration_for_demolition_and_disposal_in_months",), 200)], OK),
+         [(EOL + ("duration_in_months",), 200)], OK),
     case("G-demolition_plus_construction_gt_service", "G",
          gp(service_life_years=10, analysis_period_years=60, construction_period_months=80) +
-         [(EOL + ("duration_for_demolition_and_disposal_in_months",), 60)], OK),
+         [(EOL + ("duration_in_months",), 60)], OK),
     case("L-demolition_plus_construction_gt_service", "L",
          gp(service_life_years=5, analysis_period_years=40, construction_period_months=48) +
-         [(EOL + ("duration_for_demolition_and_disposal_in_months",), 24)], OK),
-    case("G-demolition-duration-0", "G", [(EOL + ("duration_for_demolition_and_disposal_in_months",), 0)], RAISE),  # durations must be > 0
-    case("G-repair-duration-0", "G", [(MR + ("repairs_duration_months",), 0)], RAISE),  # durations must be > 0
-    case("G-bearing-duration-0", "G", [(BJ + ("duration_of_replacement_in_days",), 0)], RAISE),  # durations must be > 0
-    case("G-repair-duration-neg", "G", [(MR + ("repairs_duration_months",), -3)], RAISE),
-    case("G-bearing-duration-neg", "G", [(BJ + ("duration_of_replacement_in_days",), -2)], RAISE),
-    case("G-demolition-duration-neg", "G", [(EOL + ("duration_for_demolition_and_disposal_in_months",), -1)], RAISE),
-    case("G-repair-duration-nan", "G", [(MR + ("repairs_duration_months",), NAN)], RAISE),
-    case("G-bearing-duration-inf", "G", [(BJ + ("duration_of_replacement_in_days",), INF)], RAISE),
-    case("G-demolition-duration-str", "G", [(EOL + ("duration_for_demolition_and_disposal_in_months",), "1")], RAISE),
+         [(EOL + ("duration_in_months",), 24)], OK),
+    case("G-demolition-duration-0", "G", [(EOL + ("duration_in_months",), 0)], RAISE),  # durations must be > 0
+    case("G-repair-duration-0", "G", [(MR + ("duration_in_months",), 0)], RAISE),  # durations must be > 0
+    case("G-joint-duration-0", "G", [(EJ + ("duration_in_days",), 0)], RAISE),
+    case("G-bearing-duration-0", "G", [(BJ + ("duration_in_days",), 0)], RAISE),  # durations must be > 0
+    case("G-repair-duration-neg", "G", [(MR + ("duration_in_months",), -3)], RAISE),
+    case("G-bearing-duration-neg", "G", [(BJ + ("duration_in_days",), -2)], RAISE),
+    case("G-demolition-duration-neg", "G", [(EOL + ("duration_in_months",), -1)], RAISE),
+    case("G-repair-duration-nan", "G", [(MR + ("duration_in_months",), NAN)], RAISE),
+    case("G-bearing-duration-inf", "G", [(BJ + ("duration_in_days",), INF)], RAISE),
+    case("G-demolition-duration-str", "G", [(EOL + ("duration_in_months",), "1")], RAISE),
 ]
 
 INTERVAL_PATHS = {
@@ -512,7 +513,8 @@ INTERVAL_PATHS = {
     "routine_maintenance": RM + ("interval_in_years",),
     "major_inspection": MI + (REHAB,),
     "major_repair": MR + (REHAB,),
-    "bearing": BJ + ("interval_of_replacement_in_years",),
+    "bearing": BJ + ("interval_in_years",),
+    "expansion_joint": EJ + ("interval_in_years",),
 }
 INTERVAL_VALUES = [
     ("0", 0, RAISE), ("neg", -5, RAISE), ("nan", NAN, RAISE), ("inf", INF, RAISE), ("str", "5", RAISE),
@@ -552,18 +554,71 @@ def test_timeline_fractional_interval_years_unique_and_ordered_parseable():
 
 
 # ---------------------------------------------------------------------------
-# 5. Maintenance percentages
+# 5. Maintenance amounts (costs in currency, carbon in kgCO2e)
 # ---------------------------------------------------------------------------
 
-PCT_LEAVES = [p for p in MAINT_LEAVES if "percentage" in p[-1]]
+AMOUNT_KEYS = {"cost_per_inspection", "cost_per_maintenance", "kgCO2e_per_maintenance", "cost_per_repair",
+               "kgCO2e_per_repair", "cost_per_replacement", "cost_per_demolition", "kgCO2e_per_demolition"}
+AMOUNT_LEAVES = [p for p in MAINT_LEAVES if p[-1] in AMOUNT_KEYS]
+
+# the removed percentage field next to each amount, as (block path, old key)
+OLD_PCT = [
+    (RI, "percentage_of_initial_construction_cost_per_year"),
+    (RM, "percentage_of_initial_construction_cost_per_year"),
+    (RM, "percentage_of_initial_carbon_emission_cost"),
+    (MI, "percentage_of_initial_construction_cost"),
+    (MR, "percentage_of_initial_construction_cost"),
+    (MR, "percentage_of_initial_carbon_emission_cost"),
+    (BJ, "percentage_of_super_structure_cost"),
+    (EOL, "percentage_of_initial_construction_cost"),
+    (EOL, "percentage_of_initial_carbon_emission_cost"),
+]
 
 
-@pytest.mark.parametrize("val,exp", [(-1, RAISE), (0, OK), (150, OK), ("10", RAISE), (NAN, RAISE), (None, RAISE)],
-                         ids=["neg", "zero", "150pct", "str", "nan", "None"])
-@pytest.mark.parametrize("path", PCT_LEAVES, ids=["/".join(p[2:]) for p in PCT_LEAVES])
-def test_maintenance_percentages(path, val, exp):
-    # ASSUMPTION: percentages >100 are allowed (e.g. repair costing more than the bridge), negatives not
+def test_all_ten_amounts_present():
+    assert len(AMOUNT_LEAVES) == 10
+
+
+@pytest.mark.parametrize("val,exp", [(-1, RAISE), (0, OK), (1e9, OK), ("10", RAISE), (NAN, RAISE), (None, RAISE)],
+                         ids=["neg", "zero", "huge", "str", "nan", "None"])
+@pytest.mark.parametrize("path", AMOUNT_LEAVES, ids=["/".join(p[2:]) for p in AMOUNT_LEAVES])
+def test_maintenance_amounts(path, val, exp):
     check(exp, build("G", [(path, val)]))
+
+
+@pytest.mark.parametrize("block,old", OLD_PCT, ids=["/".join(b[2:]) + "/" + o for b, o in OLD_PCT])
+def test_removed_percentage_field_rejected(block, old):
+    check(RAISE, build("G", [(block + (old,), 50)]))
+
+
+def test_amounts_used_when_construction_cost_is_zero():
+    # the reason for the change: maintenance no longer depends on initial construction cost
+    res = call(build("G"), cc=ic_with(cost=0, emissions_in_kgCO2e=0))
+    use = res["use_stage"]
+    assert use["economic"]["routine_inspection_costs"] > 0
+    assert use["economic"]["periodic_maintenance"] > 0
+    assert use["environmental"]["periodic_carbon_costs"] > 0
+    eol = res["end_of_life"]
+    assert any(v > 0 for v in walk_values(eol))
+
+
+def walk_values(obj):
+    if isinstance(obj, dict):
+        for v in obj.values():
+            yield from walk_values(v)
+    elif _is_num(obj):
+        yield obj
+
+
+def test_carbon_amount_converted_with_scc():
+    # 1000 kg = 1 tonne -> cost = SCC (project currency), before present-worth factors
+    from three_ps_lcca_core.core.stage_cost.stage_cost import StageCostCalculator
+    inp = build("G")
+    params = copy.deepcopy(inp["maintenance_and_stage_parameters"])
+    params["general"] = inp["general_parameters"]
+    calc = StageCostCalculator(params, dict(CC, daily_road_user_cost_with_vehicular_emissions={}))
+    g = inp["general_parameters"]
+    assert calc.carbon_cost_per_kg * 1000 == pytest.approx(g["social_cost_of_carbon_per_tco2e"])
 
 
 # ---------------------------------------------------------------------------
@@ -578,7 +633,7 @@ def all_traffic_zero():
 
 
 def peak(vals):
-    return [(AI + ("peak_hour_traffic_percent_per_hour",), vals)]
+    return [(AI + ("peak_hour_traffic_fraction_per_hour",), vals)]
 
 
 TRAFFIC = [
@@ -591,30 +646,30 @@ TRAFFIC = [
     case("adt-None", "L", [(VD + ("big_cars", "vehicles_per_day"), None)], RAISE),
     case("adt-nan", "L", [(VD + ("big_cars", "vehicles_per_day"), NAN)], RAISE),
     case("adt-bool", "L", [(VD + ("big_cars", "vehicles_per_day"), True)], RAISE),
-    case("emission-negative", "L", [(VD + ("lcv", "carbon_emissions_kgCO2e_per_km"), -0.3)], RAISE),
-    case("emission-zero-all", "L", [(VD + (v, "carbon_emissions_kgCO2e_per_km"), 0) for v in VEH], OK),
-    case("pwr-zero", "L", [(VD + ("hcv", "pwr"), 0)], RAISE),
-    case("pwr-negative", "L", [(VD + ("mcv", "pwr"), -8)], RAISE),
-    case("pwr-string", "L", [(VD + ("hcv", "pwr"), "7.22")], RAISE),
+    case("emission-negative", "L", [(VD + ("lcv", "kgCO2e_per_km"), -0.3)], RAISE),
+    case("emission-zero-all", "L", [(VD + (v, "kgCO2e_per_km"), 0) for v in VEH], OK),
+    case("power_weight_ratio-zero", "L", [(VD + ("hcv", "power_weight_ratio"), 0)], RAISE),
+    case("power_weight_ratio-negative", "L", [(VD + ("mcv", "power_weight_ratio"), -8)], RAISE),
+    case("power_weight_ratio-string", "L", [(VD + ("hcv", "power_weight_ratio"), "7.22")], RAISE),
     # accident distribution
-    case("accident-sum-not-100", "L", [(VD + ("small_cars", "accident_percentage"), 50)], RAISE),
-    case("accident-all-zero", "L", [(VD + (v, "accident_percentage"), 0) for v in VEH], RAISE),
-    case("accident-negative", "L", [(VD + ("small_cars", "accident_percentage"), -12.18),
-                                    (VD + ("two_wheelers", "accident_percentage"), 74.61 + 24.36)], RAISE),
-    case("accident-one-vehicle-100", "L", [(VD + (v, "accident_percentage"), 0) for v in VEH] +
-         [(VD + ("small_cars", "accident_percentage"), 100)], OK),
-    case("accident-as-fraction", "L", [(VD + (v, "accident_percentage"),
-                                        Input["traffic_and_road_data"]["vehicle_data"][v]["accident_percentage"] / 100)
+    case("accident-sum-not-100", "L", [(VD + ("small_cars", "accident_share_percent"), 50)], RAISE),
+    case("accident-all-zero", "L", [(VD + (v, "accident_share_percent"), 0) for v in VEH], RAISE),
+    case("accident-negative", "L", [(VD + ("small_cars", "accident_share_percent"), -12.18),
+                                    (VD + ("two_wheelers", "accident_share_percent"), 74.61 + 24.36)], RAISE),
+    case("accident-one-vehicle-100", "L", [(VD + (v, "accident_share_percent"), 0) for v in VEH] +
+         [(VD + ("small_cars", "accident_share_percent"), 100)], OK),
+    case("accident-as-fraction", "L", [(VD + (v, "accident_share_percent"),
+                                        Input["traffic_and_road_data"]["vehicle_data"][v]["accident_share_percent"] / 100)
                                        for v in VEH], RAISE),
-    case("accident-on-zero-traffic-vehicle", "L", [(VD + ("mcv", "accident_percentage"), 0.59),
-                                                   (VD + ("hcv", "accident_percentage"), 0)], EITHER),
-    case("severity-sum-not-100", "L", [(SEV + ("minor",), 50)], RAISE),
-    case("severity-negative", "L", [(SEV + ("minor",), -25.7), (SEV + ("major",), 61.42 + 51.4)], RAISE),
-    case("severity-missing-key", "L", [(SEV + ("minor",), DEL)], RAISE),
+    case("accident-on-zero-traffic-vehicle", "L", [(VD + ("mcv", "accident_share_percent"), 0.59),
+                                                   (VD + ("hcv", "accident_share_percent"), 0)], EITHER),
+    case("severity-sum-not-100", "L", [(SEV + ("minor_percent",), 50)], RAISE),
+    case("severity-negative", "L", [(SEV + ("minor_percent",), -25.7), (SEV + ("major_percent",), 61.42 + 51.4)], RAISE),
+    case("severity-missing-key", "L", [(SEV + ("minor_percent",), DEL)], RAISE),
     case("severity-extra-key", "L", [(SEV + ("catastrophic",), 0)], EITHER),
-    case("severity-as-fraction", "L", [(SEV + ("minor",), 0.257), (SEV + ("major",), 0.6142),
-                                       (SEV + ("fatal",), 0.1288)], RAISE),
-    case("severity-all-fatal", "L", [(SEV + ("minor",), 0), (SEV + ("major",), 0), (SEV + ("fatal",), 100)], OK),
+    case("severity-as-fraction", "L", [(SEV + ("minor_percent",), 0.257), (SEV + ("major_percent",), 0.6142),
+                                       (SEV + ("fatal_percent",), 0.1288)], RAISE),
+    case("severity-all-fatal", "L", [(SEV + ("minor_percent",), 0), (SEV + ("major_percent",), 0), (SEV + ("fatal_percent",), 100)], OK),
     # peak hour list
     case("peak-empty", "L", peak([]), EITHER),
     case("peak-25-entries", "L", peak([0.01] * 25), RAISE),
@@ -632,18 +687,18 @@ TRAFFIC = [
     case("peak-nan", "L", peak([NAN]), RAISE),
     # vehicles
     case("vehicle-unknown-tractor", "L", [(VD + ("tractor",), {"vehicles_per_day": 10,
-                                                               "carbon_emissions_kgCO2e_per_km": 0.5,
-                                                               "accident_percentage": 0})], RAISE),
+                                                               "kgCO2e_per_km": 0.5,
+                                                               "accident_share_percent": 0})], RAISE),
     # ASSUMPTION: a missing vehicle class with zero traffic and zero accidents is equivalent to absent
     case("vehicle-missing-mcv", "L", [(VD + ("mcv",), DEL)], RAISE),  # every vehicle type is required
     case("vehicle-missing-small_cars", "L", [(VD + ("small_cars",), DEL)], RAISE),
     case("vehicle-data-empty", "L", [(VD, {})], OK),  # no vehicles = zero traffic: road user costs skipped
     case("vehicle-entry-None", "L", [(VD + ("lcv",), None)], RAISE),
     # additional inputs
-    case("carriageway-unknown-9L", "L", [(AI + ("alternate_road_carriageway",), "9L")], RAISE),
-    case("carriageway-lowercase-2l", "L", [(AI + ("alternate_road_carriageway",), "2l")], RAISE),
-    case("carriageway-None", "L", [(AI + ("alternate_road_carriageway",), None)], RAISE),
-    case("carriageway-int-2", "L", [(AI + ("alternate_road_carriageway",), 2)], RAISE),
+    case("carriageway-unknown-9L", "L", [(AI + ("alternate_road_lane_type",), "9L")], RAISE),
+    case("carriageway-lowercase-2l", "L", [(AI + ("alternate_road_lane_type",), "2l")], RAISE),
+    case("carriageway-None", "L", [(AI + ("alternate_road_lane_type",), None)], RAISE),
+    case("carriageway-int-2", "L", [(AI + ("alternate_road_lane_type",), 2)], RAISE),
     case("carriage-width-0", "L", [(AI + ("carriage_width_in_m",), 0)], RAISE),
     case("carriage-width-neg", "L", [(AI + ("carriage_width_in_m",), -8)], RAISE),
     case("roughness-neg", "L", [(AI + ("road_roughness_mm_per_km",), -2000)], RAISE),
@@ -655,8 +710,8 @@ TRAFFIC = [
     case("travel-time-neg", "L", [(AI + ("additional_travel_time_min",), -0.5)], RAISE),
     case("reroute-and-time-0", "L", [(AI + ("additional_reroute_distance_km",), 0),
                                      (AI + ("additional_travel_time_min",), 0)], OK),
-    case("crash-rate-neg", "L", [(AI + ("crash_rate_accidents_per_million_km",), -1)], RAISE),
-    case("crash-rate-0", "L", [(AI + ("crash_rate_accidents_per_million_km",), 0)], OK),
+    case("crash-rate-neg", "L", [(AI + ("crash_rate_accidents_per_million_road_km_per_day",), -1)], RAISE),
+    case("crash-rate-0", "L", [(AI + ("crash_rate_accidents_per_million_road_km_per_day",), 0)], OK),
     case("work-zone-mult-0", "L", [(AI + ("work_zone_multiplier",), 0)], EITHER),
     case("work-zone-mult-neg", "L", [(AI + ("work_zone_multiplier",), -1)], RAISE),
     case("hourly-capacity-0", "L", [(AI + ("hourly_capacity",), 0)], RAISE),
@@ -738,40 +793,91 @@ def cc_with(**kv):
     return d
 
 
+def ic_with(**kv):
+    """CC with keys of the initial_construction block changed (DEL removes one)."""
+    d = copy.deepcopy(CC)
+    for k, v in kv.items():
+        if v is DEL:
+            del d["initial_construction"][k]
+        else:
+            d["initial_construction"][k] = v
+    return d
+
+
+IC = CC["initial_construction"]
+ALL_ZERO = {"initial_construction": {"cost": 0, "emissions_in_kgCO2e": 0}, "total_scrap_value_after_demolition": 0}
+
 COSTS = [
     # ASSUMPTION: a zero-cost structure is degenerate but computable
-    case("cc-all-zero", "G", [], OK, cc={k: 0 for k in CC}),
-    case("cc-initial-zero", "L", [], OK, cc=cc_with(initial_construction_cost=0, superstructure_construction_cost=0)),
-    case("cc-initial-negative", "G", [], RAISE, cc=cc_with(initial_construction_cost=-1)),
-    case("cc-carbon-negative", "G", [], RAISE, cc=cc_with(initial_carbon_emissions_cost=-5)),
-    case("cc-super-negative", "L", [], RAISE, cc=cc_with(superstructure_construction_cost=-9356038.92)),
-    # ASSUMPTION: superstructure is part of the whole, so it cannot exceed initial cost
-    case("cc-super-gt-initial", "G", [], RAISE, cc=cc_with(superstructure_construction_cost=2 * CC["initial_construction_cost"])),
+    case("cc-all-zero", "G", [], OK, cc=ALL_ZERO),
+    case("cc-initial-zero", "L", [], OK, cc=ic_with(cost=0)),
+    case("cc-initial-negative", "G", [], RAISE, cc=ic_with(cost=-1)),
+    case("cc-carbon-zero", "L", [], OK, cc=ic_with(emissions_in_kgCO2e=0)),
+    case("cc-carbon-negative", "G", [], RAISE, cc=ic_with(emissions_in_kgCO2e=-5)),
+    case("cc-carbon-nan", "G", [], RAISE, cc=ic_with(emissions_in_kgCO2e=NAN)),
+    case("cc-initial-block-missing", "G", [], RAISE, cc=cc_with(initial_construction=DEL)),
+    case("cc-initial-block-None", "L", [], RAISE, cc=cc_with(initial_construction=None)),
+    case("cc-initial-block-number", "G", [], RAISE, cc=cc_with(initial_construction=12843979.44)),
+    case("cc-initial-block-extra-key", "G", [], RAISE, cc=ic_with(cost_per_m2=5)),
+    # the old flat keys are not accepted inside the section
+    case("cc-old-flat-cost-key", "G", [], RAISE, cc=cc_with(initial_construction_cost=12843979.44)),
+    case("cc-old-scrap-key", "L", [], RAISE,
+         cc=cc_with(total_scrap_value_after_demolition=DEL, total_scrap_value=2164095.02)),
     # memory: GUI sends negative scrap value and the engine passes the sign through -> must run
-    case("cc-scrap-negative", "G", [], OK, cc=cc_with(total_scrap_value=-2164095.02)),
-    case("cc-scrap-zero", "L", [], OK, cc=cc_with(total_scrap_value=0)),
-    case("cc-scrap-gt-initial", "G", [], EITHER, cc=cc_with(total_scrap_value=1e9)),
+    case("cc-scrap-negative", "G", [], OK, cc=cc_with(total_scrap_value_after_demolition=-2164095.02)),
+    case("cc-scrap-zero", "L", [], OK, cc=cc_with(total_scrap_value_after_demolition=0)),
+    case("cc-scrap-gt-initial", "G", [], EITHER, cc=cc_with(total_scrap_value_after_demolition=1e9)),
     case("cc-empty", "G", [], RAISE, cc={}),
     case("cc-None", "G", [], RAISE, cc=None),
     case("cc-list", "G", [], RAISE, cc=[1, 2, 3, 4]),
-    case("cc-extra-key", "G", [], OK, cc=cc_with(contingency=1000)),
-    case("cc-initial-str", "G", [], RAISE, cc=cc_with(initial_construction_cost="12843979.44")),
-    case("cc-initial-None", "L", [], RAISE, cc=cc_with(initial_construction_cost=None)),
-    case("cc-initial-nan", "G", [], RAISE, cc=cc_with(initial_construction_cost=NAN)),
-    case("cc-initial-inf", "G", [], RAISE, cc=cc_with(initial_construction_cost=INF)),
-    case("cc-initial-bool", "G", [], RAISE, cc=cc_with(initial_construction_cost=True)),
-    case("cc-tiny", "G", [], OK, cc={k: 1e-12 for k in CC}),
-    case("cc-int-values", "L", [], OK, cc={k: int(v) for k, v in CC.items()}),
+    # unknown keys are rejected, as in every other input section
+    case("cc-extra-key", "G", [], RAISE, cc=cc_with(contingency=1000)),
+    case("cc-section-missing-L", "L", [], RAISE, cc=DEL),
+    case("cc-section-missing-G", "G", [], RAISE, cc=DEL),
+    case("cc-scrap-None", "G", [], RAISE, cc=cc_with(total_scrap_value_after_demolition=None)),
+    case("cc-initial-str", "G", [], RAISE, cc=ic_with(cost="12843979.44")),
+    case("cc-initial-None", "L", [], RAISE, cc=ic_with(cost=None)),
+    case("cc-initial-nan", "G", [], RAISE, cc=ic_with(cost=NAN)),
+    case("cc-initial-inf", "G", [], RAISE, cc=ic_with(cost=INF)),
+    case("cc-initial-bool", "G", [], RAISE, cc=ic_with(cost=True)),
+    case("cc-tiny", "G", [], OK, cc={"initial_construction": {k: 1e-12 for k in IC}, "total_scrap_value_after_demolition": 1e-12}),
+    case("cc-int-values", "L", [], OK, cc={"initial_construction": {k: int(v) for k, v in IC.items()},
+                                           "total_scrap_value_after_demolition": int(CC["total_scrap_value_after_demolition"])}),
+    case("cc-missing-total_scrap_value_after_demolition", "G", [], RAISE, cc=cc_with(total_scrap_value_after_demolition=DEL)),
+    case("cc-str-total_scrap_value_after_demolition", "L", [], RAISE, cc=cc_with(total_scrap_value_after_demolition=str(CC["total_scrap_value_after_demolition"]))),
 ] + [
-    case(f"cc-missing-{k}", "G", [], RAISE, cc=cc_with(**{k: DEL})) for k in CC
+    case(f"cc-missing-initial-{k}", "G", [], RAISE, cc=ic_with(**{k: DEL})) for k in IC
 ] + [
-    case(f"cc-str-{k}", "L", [], RAISE, cc=cc_with(**{k: str(CC[k])})) for k in CC
+    case(f"cc-str-initial-{k}", "L", [], RAISE, cc=ic_with(**{k: str(IC[k])})) for k in IC
 ]
 
 
 @pytest.mark.parametrize("base,muts,expect,kw", COSTS)
 def test_construction_costs(base, muts, expect, kw):
     check(expect, build(base, muts), **kw)
+
+
+@pytest.mark.parametrize("old_key,val", [("superstructure_construction_cost", 9356038.92),
+                                         ("initial_carbon_emissions_cost", 2065434.91)])
+def test_removed_construction_fields_rejected(old_key, val):
+    check(RAISE, build("G"), cc=cc_with(**{old_key: val}))
+
+
+def test_input_not_modified():
+    inp = build("G")
+    before = copy.deepcopy(inp)
+    call(inp)
+    assert inp == before
+
+
+def test_initial_carbon_priced_with_scc():
+    from three_ps_lcca_core.core.stage_cost.stage_cost import StageCostCalculator
+    inp = build("G")
+    params = copy.deepcopy(inp["maintenance_and_stage_parameters"])
+    params["general"] = inp["general_parameters"]
+    calc = StageCostCalculator(params, dict(CC, daily_road_user_cost_with_vehicular_emissions={}))
+    scc = inp["general_parameters"]["social_cost_of_carbon_per_tco2e"]
+    assert calc.initial_carbon_cost == pytest.approx(IC["emissions_in_kgCO2e"] / 1000 * scc)
 
 
 # ---------------------------------------------------------------------------

@@ -17,7 +17,8 @@ DEM = "demolition"
 CON = "construction"
 MR = "major_repair"
 MI = "major_inspection"
-BJ = "bearing_and_joint_replacement"
+BJ = "bearing_replacement"
+EJ = "expansion_joint_replacement"
 PM = "periodic_maintenance"
 RI = "routine_inspection"
 
@@ -55,10 +56,10 @@ def assert_partition(out, timeline):
 # Constants: ACTIVITIES, BLOCKS, ACTIVITY_OF
 # ---------------------------------------------------------------------------
 
-def test_blocks_shape_7x7():
+def test_blocks_shape_8x8():
     # matrix must be square, one row/col per activity
-    assert len(BLOCKS) == 7
-    assert all(len(row) == 7 for row in BLOCKS)
+    assert len(BLOCKS) == 8
+    assert all(len(row) == 8 for row in BLOCKS)
 
 
 def test_blocks_values_only_0_or_1():
@@ -77,7 +78,7 @@ def test_every_activity_has_at_least_one_component():
 
 
 # ---------------------------------------------------------------------------
-# Matrix behaviour: all 49 pairs
+# Matrix behaviour: all 64 pairs
 # ---------------------------------------------------------------------------
 
 OFF_DIAG = [(a, b) for a in ACTIVITIES for b in ACTIVITIES if a != b]
@@ -406,6 +407,13 @@ def test_major_repair_blocks_maintenance_span_end_instant():
     out = mark_clashes(tl, {MR: 1})
     assert dropped(out, 6) == [C[PM]]
     assert dropped(out, 6.01) == []
+
+
+def test_bearing_and_expansion_joint_same_year_both_kept():
+    # separate activities, neither blocks the other
+    out = mark_clashes({25: entry(C[BJ], C[EJ])}, {BJ: 0.01, EJ: 0.01})
+    assert dropped(out, 25) == []
+    assert kept(out, 25) == [C[BJ], C[EJ]]
 
 
 def test_major_repair_and_bearing_and_maintenance_mix():
@@ -814,11 +822,11 @@ def test_duration_int_and_float_equivalent():
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf")])
 @pytest.mark.parametrize("make", [
-    lambda d: GeneralParameters(100, 150, 6.7, 5.15, 7.75, 0.5, 86.4, 88.73, d, 26, False),
+    lambda d: GeneralParameters(100, 150, 6.7, 5.15, 7.75, 0.5, 7666.272, d, 26, False),
     lambda d: MajorRepair(10, 10, 20, d),
     lambda d: ReplacementCost(10, 25, d),
     lambda d: DemolitionDisposal(10, 10, d),
-], ids=["construction", "major_repair", "bearing_and_joint_replacement", "demolition"])
+], ids=["construction", "major_repair", "replacement", "demolition"])
 def test_nan_or_inf_duration_rejected_by_inputs(make, bad):
     # a NaN/inf duration would silently switch off clash detection, so the input classes reject it
     with pytest.raises(ValueError):
@@ -881,7 +889,7 @@ def test_10000_years_construction_alternating_drops():
 
 def test_10000_years_performance():
     # ASSUMPTION: 10,000 years with several activities each must finish in under 5 seconds
-    tl = {y: entry(C[CON], C[MR], C[MI], C[RI], C[PM], C[BJ]) for y in range(0, 20000, 2)}
+    tl = {y: entry(C[CON], C[MR], C[MI], C[RI], C[PM], C[BJ], C[EJ]) for y in range(0, 20000, 2)}
     t0 = time.perf_counter()
     out = mark_clashes(tl, {CON: 0.5, MR: 0.25})
     elapsed = time.perf_counter() - t0
@@ -898,7 +906,7 @@ def test_partition_invariant_messy_timeline():
     for i in range(300):
         y = (i * 0.37) % 60 - 5
         tl[round(y, 3) if i % 3 else str(round(y, 3))] = entry(*names[i % 7: i % 7 + 9])
-    out = mark_clashes(tl, {CON: 1.3, DEM: 0.7, MR: 0.4, BJ: 0.2})
+    out = mark_clashes(tl, {CON: 1.3, DEM: 0.7, MR: 0.4, BJ: 0.2, EJ: 0.2})
     assert list(out) == list(tl)
     assert_partition(out, tl)
 
@@ -948,17 +956,18 @@ def stage(cp=24, dem=6, repair=_MISSING, days=_MISSING):
     sp = {
         "general": {"construction_period_months": cp},
         "end_of_life_stage_costs": {"demolition_and_disposal": {
-            "duration_for_demolition_and_disposal_in_months": dem}},
-        "use_stage_cost": {
+            "duration_in_months": dem}},
+        "stage_costs": {
             "major": {"repair": {}},
-            "replacement_costs_for_bearing_and_expansion_joint": {},
+            "replacement_of_bearings": {},
+            "replacement_of_expansion_joints": {},
         },
     }
     if repair is not _MISSING:
-        sp["use_stage_cost"]["major"]["repair"]["repairs_duration_months"] = repair
+        sp["stage_costs"]["major"]["repair"]["duration_in_months"] = repair
     if days is not _MISSING:
-        sp["use_stage_cost"]["replacement_costs_for_bearing_and_expansion_joint"][
-            "duration_of_replacement_in_days"] = days
+        sp["stage_costs"]["replacement_of_bearings"]["duration_in_days"] = days
+        sp["stage_costs"]["replacement_of_expansion_joints"]["duration_in_days"] = days
     return sp
 
 
@@ -969,30 +978,31 @@ def test_dfi_typical_values():
     assert d[DEM] == pytest.approx(0.5)
     assert d[MR] == pytest.approx(0.25)
     assert d[BJ] == pytest.approx(0.2)
+    assert d[EJ] == pytest.approx(0.2)
 
 
-def test_dfi_only_four_keys():
-    # exactly the four activities
+def test_dfi_only_five_keys():
+    # exactly the five activities with a duration
     d = durations_from_inputs(stage(repair=3, days=90))
-    assert set(d) == {CON, DEM, MR, BJ}
+    assert set(d) == {CON, DEM, MR, BJ, EJ}
 
 
 def test_dfi_missing_repair_duration_defaults_zero():
-    # repairs_duration_months missing -> 0
+    # duration_in_months missing -> 0
     d = durations_from_inputs(stage())
     assert d[MR] == 0
 
 
 def test_dfi_missing_replacement_days_defaults_zero():
-    # duration_of_replacement_in_days missing -> 0
+    # duration_in_days missing -> 0
     d = durations_from_inputs(stage())
     assert d[BJ] == 0
+    assert d[EJ] == 0
 
 
 def test_dfi_gregorian_year():
-    # a year is DAYS_IN_YEAR days, whatever "general" holds
+    # a year is DAYS_IN_YEAR days
     sp = stage(days=DAYS_IN_YEAR)
-    sp["general"]["days_per_month"] = 30
     assert durations_from_inputs(sp)[BJ] == pytest.approx(1.0)
 
 
@@ -1007,7 +1017,7 @@ def test_dfi_fractional_months():
 def test_dfi_zero_everything():
     # zeros give instants
     d = durations_from_inputs(stage(cp=0, dem=0, repair=0, days=0))
-    assert d == {CON: 0, DEM: 0, MR: 0, BJ: 0}
+    assert d == {CON: 0, DEM: 0, MR: 0, BJ: 0, EJ: 0}
 
 
 def test_dfi_returns_numbers():
@@ -1021,7 +1031,7 @@ def test_dfi_ignores_extra_keys():
     sp = stage(repair=3, days=90)
     sp["general"]["random"] = "x"
     sp["something_else"] = {"a": 1}
-    sp["use_stage_cost"]["major"]["repair"]["cost"] = 123
+    sp["stage_costs"]["major"]["repair"]["cost_per_repair"] = 123
     d = durations_from_inputs(sp)
     assert d[CON] == pytest.approx(2.0) and d[MR] == pytest.approx(0.25)
 
@@ -1046,15 +1056,15 @@ def test_dfi_missing_demolition_duration_raises_keyerror():
     # ASSUMPTION: required demolition duration missing -> KeyError
     sp = stage()
     del sp["end_of_life_stage_costs"]["demolition_and_disposal"][
-        "duration_for_demolition_and_disposal_in_months"]
+        "duration_in_months"]
     with pytest.raises(KeyError):
         durations_from_inputs(sp)
 
 
 def test_dfi_missing_use_stage_section_raises_keyerror():
-    # ASSUMPTION: missing "use_stage_cost" section -> KeyError (spec uses [] access)
+    # ASSUMPTION: missing "stage_costs" section -> KeyError (spec uses [] access)
     sp = stage()
-    del sp["use_stage_cost"]
+    del sp["stage_costs"]
     with pytest.raises(KeyError):
         durations_from_inputs(sp)
 

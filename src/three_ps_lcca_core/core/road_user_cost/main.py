@@ -13,7 +13,7 @@ def calculate_road_user_costs(traffic_input, wpi, debug=False):
     Optimized to return only the final, congestion-adjusted VOC.
     """
     # Get additional reroute distance in km
-    additional_rerouting_distance_km = traffic_input["additional_inputs"]["additional_reroute_distance_km"]
+    additional_rerouting_distance_km = traffic_input["road_and_detour"]["additional_reroute_distance_km"]
 
     if debug:
         dump_to_file("ruc-A0_traffic_inputs.json", {

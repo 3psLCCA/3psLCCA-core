@@ -18,12 +18,12 @@ def calculate_additional_time_cost(traffic_input, wpi, debug=False):
     # Extract vehicle data
     vehicle_input = traffic_input['vehicle_data']
     # minutes
-    additional_travel_time_min = traffic_input['additional_inputs']['additional_travel_time_min']
+    additional_travel_time_min = traffic_input['road_and_detour']['additional_travel_time_min']
     additional_hours = additional_travel_time_min / 60  # convert minutes to hours
 
     # Set up travel time and occupancy values
     travel_time_values = IRC.valueofTravelTime(CarriagewayStandards.get_velocity_class(
-        traffic_input["additional_inputs"]["alternate_road_carriageway"]))
+        traffic_input["road_and_detour"]["alternate_road_lane_type"]))
     occupancy = IRC.average_occupancy()
 
     wpi_block = wpi["WPI"]

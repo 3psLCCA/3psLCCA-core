@@ -12,59 +12,63 @@
 #         "inflation_rate_percent": 5.15,
 #         "interest_rate_percent": 7.75,
 #         "investment_ratio": 0.5,
-#         "social_cost_of_carbon_per_mtco2e": 86.40,
+#         "social_cost_of_carbon_per_tco2e": 7666.272,
 #         "construction_period_months": 5.2,
 #         "working_days_per_month": 26,
 #         "daily_traffic_volume_pcu_per_day": 20520.45,
 #         "vehicle_emission_factor_kgco2_per_km_per_pcu": 0.1213,
 #         "demolition_and_disposal_duration_months": 1,
-#         "additional_rerouting_distance_km": 0.175,
-#         "currency_conversion": 88.73
+#         "additional_rerouting_distance_km": 0.175
 #     },
 
-#     "use_stage_cost": {
+#     "stage_costs": {
 #         "routine": {
 #             "inspection": {
-#                 "percentage_of_initial_construction_cost_per_year": 0.1,
+#                 "cost_per_inspection": 12843.98,
 #                 "interval_in_years": 1
 #             },
 #             "maintenance": {
-#                 "percentage_of_initial_construction_cost_per_year": 0.55,
-#                 "percentage_of_initial_cabron_emission_cost": 0.55,
+#                 "cost_per_maintenance": 70641.89,
+#                 "kgCO2e_per_maintenance": 1481.80,
 #                 "interval_in_years": 5
 #             }
 #         },
 #         "major": {
 #             "inspection": {
-#                 "percentage_of_initial_construction_cost": 0.5,
-#                 "interval_for_repair_and_rehabitation_in_years": 5,
+#                 "cost_per_inspection": 64219.90,
+#                 "interval_in_years": 5,
 #             },
 #             "repair": {
-#                 "percentage_of_initial_construction_cost": 10,
-#                 "interval_for_repair_and_rehabitation_in_years": 20,
-#                 "percentage_of_initial_carbon_emission_cost": 0.55,
-#                 "repairs_duration_months": 3,
+#                 "cost_per_repair": 1284397.94,
+#                 "interval_in_years": 20,
+#                 "kgCO2e_per_repair": 1481.80,
+#                 "duration_in_months": 3,
 
 #             }
 #         },
-#         "replacement_costs_for_bearing_and_expansion_joint": {
-#             "percentage_of_super_structure_cost": 12.5,
-#             "interval_of_replacement_in_years": 25,
-#             "duration_of_replacement_in_days": 2
+#         "replacement_of_bearings": {
+#             "cost_per_replacement": 584752.44,
+#             "interval_in_years": 25,
+#             "duration_in_days": 1
+#         },
+#         "replacement_of_expansion_joints": {
+#             "cost_per_replacement": 584752.43,
+#             "interval_in_years": 25,
+#             "duration_in_days": 1
 #         }
 #     },
 #     "end_of_life_stage_costs": {
 #         "demolition_and_disposal": {
-#             "percentage_of_initial_construction_cost": 10,
-#             "percentage_of_initial_carbon_emission_cost": 10,
-#             "duration_for_demolition_and_disposal_in_months": 1
+#             "cost_per_demolition": 1284397.94,
+#             "kgCO2e_per_demolition": 26941.84,
+#             "duration_in_months": 1
 #         }
 #     }
 # }
 
 # input_from_program = {
 #     "initial_cost_of_construction": 12843979.44,
-#     "cost_of_initial_carbon_emissions_in": 2065434.91,
+#     "initial_construction": {"cost": 12843979.44, "emissions_in_kgCO2e": 269418.42},
 #     "cost_of_super_structure": 9356038.92,
 #     "road_user_cost": {
 #         "accident_cost": {
@@ -104,8 +108,8 @@
 #     debug=False
 # )
 
-# use_stage_cost = stage_cost.use_stage_cost_calculator()
-# print(json.dumps(use_stage_cost, indent=4))
+# stage_costs = stage_cost.use_stage_cost_calculator()
+# print(json.dumps(stage_costs, indent=4))
 
 # reconstruction = stage_cost.reconstruction()
 # print(json.dumps(reconstruction, indent=4))

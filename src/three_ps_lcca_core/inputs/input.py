@@ -28,14 +28,16 @@ class GeneralParameters:
     inflation_rate_percent: float
     interest_rate_percent: float
     investment_ratio: float
-    social_cost_of_carbon_per_mtco2e: float
-    currency_conversion: float
+    # Project currency per tonne CO2e. Used in StageCostCalculator (stage_cost.py) as
+    # carbon_cost_per_kg = this / 1000, which prices:
+    #   - construction_costs["initial_construction"]["emissions_in_kgCO2e"]
+    #   - kgCO2e_per_maintenance, kgCO2e_per_repair, kgCO2e_per_demolition
+    #   - vehicular emissions during closures (_road_user_cost_and_carbon_emissions_cost)
+    # In detailed traffic mode road user cost is in INR, so send this in INR too.
+    social_cost_of_carbon_per_tco2e: float
     construction_period_months: float
     working_days_per_month: int
     use_global_road_user_calculations: bool
-    # No longer an input: months are DAYS_PER_MONTH long. Accepted only so the
-    # validator can warn that a value sent here is ignored.
-    days_per_month: Optional[float] = None
 
     def __post_init__(self):
         check_numbers(self)
@@ -56,11 +58,8 @@ class GeneralParameters:
             if field < 0:
                 raise ValueError("Rates cannot be negative")
 
-        if self.social_cost_of_carbon_per_mtco2e < 0:
-            raise ValueError("social_cost_of_carbon_per_mtco2e must be >= 0")
-
-        if self.currency_conversion <= 0:
-            raise ValueError("currency_conversion must be > 0")
+        if self.social_cost_of_carbon_per_tco2e < 0:
+            raise ValueError("social_cost_of_carbon_per_tco2e must be >= 0")
 
         if self.construction_period_months <= 0:
             raise ValueError("construction_period_months must be > 0")
@@ -77,23 +76,23 @@ class GeneralParameters:
 @dataclass(frozen=True)
 class VehicleMetaData:
     vehicles_per_day: int
-    carbon_emissions_kgCO2e_per_km: float
-    accident_percentage: float
-    pwr: Optional[float] = None
+    kgCO2e_per_km: float
+    accident_share_percent: float
+    power_weight_ratio: Optional[float] = None
 
     def __post_init__(self):
         check_numbers(self)
         if self.vehicles_per_day < 0:
             raise ValueError("vehicles_per_day must be >= 0")
 
-        if self.carbon_emissions_kgCO2e_per_km < 0:
-            raise ValueError("carbon_emissions_kgCO2e_per_km must be >= 0")
+        if self.kgCO2e_per_km < 0:
+            raise ValueError("kgCO2e_per_km must be >= 0")
 
-        if self.accident_percentage < 0:
-            raise ValueError("accident_percentage must be >= 0")
+        if self.accident_share_percent < 0:
+            raise ValueError("accident_share_percent must be >= 0")
 
-        if self.pwr is not None and self.pwr <= 0:
-            raise ValueError("pwr must be > 0")
+        if self.power_weight_ratio is not None and self.power_weight_ratio <= 0:
+            raise ValueError("power_weight_ratio must be > 0")
 
 
 @dataclass(frozen=True)
@@ -101,8 +100,8 @@ class VehicleData:
     small_cars: VehicleMetaData
     big_cars: VehicleMetaData
     two_wheelers: VehicleMetaData
-    o_buses: VehicleMetaData
-    d_buses: VehicleMetaData
+    ordinary_buses: VehicleMetaData
+    deluxe_buses: VehicleMetaData
     lcv: VehicleMetaData
     hcv: VehicleMetaData
     mcv: VehicleMetaData
@@ -111,26 +110,26 @@ class VehicleData:
         check_numbers(self)
         for heavy in ["hcv", "mcv"]:
             vehicle = getattr(self, heavy)
-            if vehicle.vehicles_per_day > 0 and vehicle.pwr is None:
-                raise ValueError(f"{heavy} requires pwr value when vehicles_per_day > 0")
+            if vehicle.vehicles_per_day > 0 and vehicle.power_weight_ratio is None:
+                raise ValueError(f"{heavy} requires power_weight_ratio value when vehicles_per_day > 0")
 
         total_acc = sum([
-            self.small_cars.accident_percentage,
-            self.big_cars.accident_percentage,
-            self.two_wheelers.accident_percentage,
-            self.o_buses.accident_percentage,
-            self.d_buses.accident_percentage,
-            self.lcv.accident_percentage,
-            self.hcv.accident_percentage,
-            self.mcv.accident_percentage,
+            self.small_cars.accident_share_percent,
+            self.big_cars.accident_share_percent,
+            self.two_wheelers.accident_share_percent,
+            self.ordinary_buses.accident_share_percent,
+            self.deluxe_buses.accident_share_percent,
+            self.lcv.accident_share_percent,
+            self.hcv.accident_share_percent,
+            self.mcv.accident_share_percent,
         ])
 
         total_vpd = sum([
             self.small_cars.vehicles_per_day,
             self.big_cars.vehicles_per_day,
             self.two_wheelers.vehicles_per_day,
-            self.o_buses.vehicles_per_day,
-            self.d_buses.vehicles_per_day,
+            self.ordinary_buses.vehicles_per_day,
+            self.deluxe_buses.vehicles_per_day,
             self.lcv.vehicles_per_day,
             self.hcv.vehicles_per_day,
             self.mcv.vehicles_per_day,
@@ -142,15 +141,15 @@ class VehicleData:
 
 @dataclass(frozen=True)
 class AccidentSeverityDistribution:
-    minor: float
-    major: float
-    fatal: float
+    minor_percent: float
+    major_percent: float
+    fatal_percent: float
 
     def __post_init__(self):
         check_numbers(self)
-        if min(self.minor, self.major, self.fatal) < 0:
+        if min(self.minor_percent, self.major_percent, self.fatal_percent) < 0:
             raise ValueError("Accident severity values must be >= 0")
-        total = self.minor + self.major + self.fatal
+        total = self.minor_percent + self.major_percent + self.fatal_percent
         if total == 0:
             return
         if abs(total - 100) > 1e-6:
@@ -158,16 +157,16 @@ class AccidentSeverityDistribution:
 
 @dataclass(frozen=True)
 class AdditionalInputs:
-    alternate_road_carriageway: str
+    alternate_road_lane_type: str
     carriage_width_in_m: float
     road_roughness_mm_per_km: float
     road_rise_m_per_km: float
     road_fall_m_per_km: float
     additional_reroute_distance_km: float
     additional_travel_time_min: float
-    crash_rate_accidents_per_million_km: float
+    crash_rate_accidents_per_million_road_km_per_day: float
     work_zone_multiplier: float
-    peak_hour_traffic_percent_per_hour: List[float]
+    peak_hour_traffic_fraction_per_hour: List[float]
     hourly_capacity: int
     force_free_flow_off_peak: bool
 
@@ -178,10 +177,10 @@ class AdditionalInputs:
             self.road_fall_m_per_km,
             self.additional_reroute_distance_km,
             self.additional_travel_time_min,
-            self.crash_rate_accidents_per_million_km,
+            self.crash_rate_accidents_per_million_road_km_per_day,
         ]:
             if val < 0:
-                raise ValueError("Numeric additional_inputs values must be >= 0")
+                raise ValueError("Numeric road_and_detour values must be >= 0")
 
         if self.carriage_width_in_m <= 0:
             raise ValueError("carriage_width_in_m must be > 0")
@@ -195,22 +194,22 @@ class AdditionalInputs:
         if self.hourly_capacity <= 0:
             raise ValueError("hourly_capacity must be positive")
 
-        for v in self.peak_hour_traffic_percent_per_hour:
+        for v in self.peak_hour_traffic_fraction_per_hour:
             if not (0 < v <= 1):
-                raise ValueError("Each peak_hour_traffic_percent_per_hour value must be in (0, 1]")
+                raise ValueError("Each peak_hour_traffic_fraction_per_hour value must be in (0, 1]")
 
-        if sum(self.peak_hour_traffic_percent_per_hour) > 1.0 + 1e-9:
-            raise ValueError("Sum of peak_hour_traffic_percent_per_hour must not exceed 1.0")
+        if sum(self.peak_hour_traffic_fraction_per_hour) > 1.0 + 1e-9:
+            raise ValueError("Sum of peak_hour_traffic_fraction_per_hour must not exceed 1.0")
 
-        if len(self.peak_hour_traffic_percent_per_hour) > 24:
-            raise ValueError("peak_hour_traffic_percent_per_hour can have at most 24 entries (hours in a day)")
+        if len(self.peak_hour_traffic_fraction_per_hour) > 24:
+            raise ValueError("peak_hour_traffic_fraction_per_hour can have at most 24 entries (hours in a day)")
 
         # 24 peak hours leave no off-peak period to carry the remaining share
-        if len(self.peak_hour_traffic_percent_per_hour) == 24 and abs(
-            sum(self.peak_hour_traffic_percent_per_hour) - 1.0
+        if len(self.peak_hour_traffic_fraction_per_hour) == 24 and abs(
+            sum(self.peak_hour_traffic_fraction_per_hour) - 1.0
         ) > 1e-6:
             raise ValueError(
-                "When peak_hour_traffic_percent_per_hour has 24 entries, they must sum to 1.0"
+                "When peak_hour_traffic_fraction_per_hour has 24 entries, they must sum to 1.0"
             )
 
 
@@ -218,35 +217,39 @@ class AdditionalInputs:
 class TrafficAndRoadData:
     vehicle_data: VehicleData
     accident_severity_distribution: AccidentSeverityDistribution
-    additional_inputs: AdditionalInputs
+    road_and_detour: AdditionalInputs
+
+# The stage costs below are amounts, not percentages: costs in the project currency,
+# carbon in kgCO2e (converted with social_cost_of_carbon_per_tco2e).
+
+
+def check_not_negative(obj, *names):
+    for name in names:
+        if getattr(obj, name) < 0:
+            raise ValueError(f"{name} must be >= 0")
+
 
 @dataclass(frozen=True)
 class RoutineInspection:
-    percentage_of_initial_construction_cost_per_year: float
+    cost_per_inspection: float
     interval_in_years: int
 
     def __post_init__(self):
         check_numbers(self)
-        if self.percentage_of_initial_construction_cost_per_year < 0:
-            raise ValueError("percentage_of_initial_construction_cost_per_year must be >= 0")
+        check_not_negative(self, "cost_per_inspection")
         if self.interval_in_years <= 0:
             raise ValueError("interval_in_years must be > 0")
 
 
 @dataclass(frozen=True)
 class RoutineMaintenance:
-    percentage_of_initial_construction_cost_per_year: float
-    percentage_of_initial_carbon_emission_cost: float
+    cost_per_maintenance: float
+    kgCO2e_per_maintenance: float
     interval_in_years: int
 
     def __post_init__(self):
         check_numbers(self)
-        for val in [
-            self.percentage_of_initial_construction_cost_per_year,
-            self.percentage_of_initial_carbon_emission_cost,
-        ]:
-            if val < 0:
-                raise ValueError("Percentage fields must be >= 0")
+        check_not_negative(self, "cost_per_maintenance", "kgCO2e_per_maintenance")
         if self.interval_in_years <= 0:
             raise ValueError("interval_in_years must be > 0")
 
@@ -257,36 +260,30 @@ class Routine:
 
 @dataclass(frozen=True)
 class MajorInspection:
-    percentage_of_initial_construction_cost: float
-    interval_for_repair_and_rehabitation_in_years: int
+    cost_per_inspection: float
+    interval_in_years: int
 
     def __post_init__(self):
         check_numbers(self)
-        if self.percentage_of_initial_construction_cost < 0:
-            raise ValueError("percentage_of_initial_construction_cost must be >= 0")
-        if self.interval_for_repair_and_rehabitation_in_years <= 0:
-            raise ValueError("interval_for_repair_and_rehabitation_in_years must be > 0")
+        check_not_negative(self, "cost_per_inspection")
+        if self.interval_in_years <= 0:
+            raise ValueError("interval_in_years must be > 0")
 
 
 @dataclass(frozen=True)
 class MajorRepair:
-    percentage_of_initial_construction_cost: float
-    percentage_of_initial_carbon_emission_cost: float
-    interval_for_repair_and_rehabitation_in_years: int
-    repairs_duration_months: float
+    cost_per_repair: float
+    kgCO2e_per_repair: float
+    interval_in_years: int
+    duration_in_months: float
 
     def __post_init__(self):
         check_numbers(self)
-        for val in [
-            self.percentage_of_initial_construction_cost,
-            self.percentage_of_initial_carbon_emission_cost,
-        ]:
-            if val < 0:
-                raise ValueError("Percentage fields must be >= 0")
-        if self.interval_for_repair_and_rehabitation_in_years <= 0:
-            raise ValueError("interval_for_repair_and_rehabitation_in_years must be > 0")
-        if self.repairs_duration_months <= 0:
-            raise ValueError("repairs_duration_months must be > 0")
+        check_not_negative(self, "cost_per_repair", "kgCO2e_per_repair")
+        if self.interval_in_years <= 0:
+            raise ValueError("interval_in_years must be > 0")
+        if self.duration_in_months <= 0:
+            raise ValueError("duration_in_months must be > 0")
 
 @dataclass(frozen=True)
 class Major:
@@ -295,42 +292,37 @@ class Major:
 
 @dataclass(frozen=True)
 class ReplacementCost:
-    percentage_of_super_structure_cost: float
-    interval_of_replacement_in_years: int
-    duration_of_replacement_in_days: int
+    cost_per_replacement: float
+    interval_in_years: int
+    duration_in_days: int
 
     def __post_init__(self):
         check_numbers(self)
-        if self.percentage_of_super_structure_cost < 0:
-            raise ValueError("percentage_of_super_structure_cost must be >= 0")
-        if self.interval_of_replacement_in_years <= 0:
-            raise ValueError("interval_of_replacement_in_years must be > 0")
-        if self.duration_of_replacement_in_days <= 0:
-            raise ValueError("duration_of_replacement_in_days must be > 0")
+        check_not_negative(self, "cost_per_replacement")
+        if self.interval_in_years <= 0:
+            raise ValueError("interval_in_years must be > 0")
+        if self.duration_in_days <= 0:
+            raise ValueError("duration_in_days must be > 0")
 
 
 @dataclass(frozen=True)
 class UseStageCost:
     routine: Routine
     major: Major
-    replacement_costs_for_bearing_and_expansion_joint: ReplacementCost
+    replacement_of_bearings: ReplacementCost
+    replacement_of_expansion_joints: ReplacementCost
 
 @dataclass(frozen=True)
 class DemolitionDisposal:
-    percentage_of_initial_construction_cost: float
-    percentage_of_initial_carbon_emission_cost: float
-    duration_for_demolition_and_disposal_in_months: float
+    cost_per_demolition: float
+    kgCO2e_per_demolition: float
+    duration_in_months: float
 
     def __post_init__(self):
         check_numbers(self)
-        for val in [
-            self.percentage_of_initial_construction_cost,
-            self.percentage_of_initial_carbon_emission_cost,
-        ]:
-            if val < 0:
-                raise ValueError("Percentage fields must be >= 0")
-        if self.duration_for_demolition_and_disposal_in_months <= 0:
-            raise ValueError("duration_for_demolition_and_disposal_in_months must be > 0")
+        check_not_negative(self, "cost_per_demolition", "kgCO2e_per_demolition")
+        if self.duration_in_months <= 0:
+            raise ValueError("duration_in_months must be > 0")
 
 
 @dataclass(frozen=True)
@@ -340,13 +332,43 @@ class EndOfLifeStageCosts:
 
 @dataclass(frozen=True)
 class MaintenanceAndStageParameters:
-    use_stage_cost: UseStageCost
+    stage_costs: UseStageCost
     end_of_life_stage_costs: EndOfLifeStageCosts
+
+
+@dataclass(frozen=True)
+class InitialConstruction:
+    cost: float  # project currency; also used for reconstruction
+    # Carbon mass, NOT a cost. Priced in StageCostCalculator (stage_cost.py) as
+    # kg / 1000 x social_cost_of_carbon_per_tco2e; also used for reconstruction carbon
+    emissions_in_kgCO2e: float
+
+    def __post_init__(self):
+        check_numbers(self)
+        check_not_negative(self, "cost", "emissions_in_kgCO2e")
+
+
+@dataclass(frozen=True)
+class ConstructionCosts:
+    initial_construction: InitialConstruction
+    total_scrap_value_after_demolition: float  # project currency, any sign (the GUI sends it negative)
+
+    def __post_init__(self):
+        check_numbers(self)
+        if self.total_scrap_value_after_demolition is None:
+            raise TypeError("total_scrap_value_after_demolition must be a number, got None")
+
+    @classmethod
+    def from_dict(cls, data: Dict):
+        data = dict(data)
+        data["initial_construction"] = InitialConstruction(**data["initial_construction"])
+        return cls(**data)
 
 
 @dataclass(frozen=True)
 class InputMetaData:
     general_parameters: GeneralParameters
+    construction_costs: ConstructionCosts
     maintenance_and_stage_parameters: MaintenanceAndStageParameters
     traffic_and_road_data: Optional[TrafficAndRoadData] = None
 
@@ -374,34 +396,37 @@ class InputMetaData:
                 accident_severity_distribution=AccidentSeverityDistribution(
                     **data['traffic_and_road_data']['accident_severity_distribution']
                 ),
-                additional_inputs=AdditionalInputs(
-                    **data['traffic_and_road_data']['additional_inputs']
+                road_and_detour=AdditionalInputs(
+                    **data['traffic_and_road_data']['road_and_detour']
                 )
             )
         else:
             traffic_data = None
 
         maintenance_data = MaintenanceAndStageParameters(
-            use_stage_cost=UseStageCost(
+            stage_costs=UseStageCost(
                 routine=Routine(
                     inspection=RoutineInspection(
-                        **data['maintenance_and_stage_parameters']['use_stage_cost']['routine']['inspection']
+                        **data['maintenance_and_stage_parameters']['stage_costs']['routine']['inspection']
                     ),
                     maintenance=RoutineMaintenance(
-                        **data['maintenance_and_stage_parameters']['use_stage_cost']['routine']['maintenance']
+                        **data['maintenance_and_stage_parameters']['stage_costs']['routine']['maintenance']
                     )
                 ),
                 major=Major(
                     inspection=MajorInspection(
-                        **data['maintenance_and_stage_parameters']['use_stage_cost']['major']['inspection']
+                        **data['maintenance_and_stage_parameters']['stage_costs']['major']['inspection']
                     ),
                     repair=MajorRepair(
-                        **data['maintenance_and_stage_parameters']['use_stage_cost']['major']['repair']
+                        **data['maintenance_and_stage_parameters']['stage_costs']['major']['repair']
                     )
                 ),
-                replacement_costs_for_bearing_and_expansion_joint=ReplacementCost(
-                    **data['maintenance_and_stage_parameters']['use_stage_cost']['replacement_costs_for_bearing_and_expansion_joint']
-                )
+                replacement_of_bearings=ReplacementCost(
+                    **data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_bearings']
+                ),
+                replacement_of_expansion_joints=ReplacementCost(
+                    **data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_expansion_joints']
+                ),
             ),
             end_of_life_stage_costs=EndOfLifeStageCosts(
                 demolition_and_disposal=DemolitionDisposal(
@@ -412,6 +437,7 @@ class InputMetaData:
 
         return cls(
             general_parameters=general_parameters,
+            construction_costs=ConstructionCosts.from_dict(data['construction_costs']),
             maintenance_and_stage_parameters=maintenance_data,
             traffic_and_road_data=traffic_data
         )

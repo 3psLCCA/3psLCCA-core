@@ -22,6 +22,10 @@ pip install git+https://github.com/swas02/3psLCCA-core.git@v1.0.0
 
 ```python
 from three_ps_lcca_core.core.main import run_full_lcc_analysis
+
+# input_data holds every input, including construction_costs;
+# wpi is required in detailed traffic mode
+results = run_full_lcc_analysis(input_data, wpi=wpi)
 ```
 
 See `src/examples/` for complete input examples.

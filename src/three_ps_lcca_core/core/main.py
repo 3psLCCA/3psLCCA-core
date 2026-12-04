@@ -8,43 +8,18 @@ from .utils.input_validator import ironclad_validator
 from three_ps_lcca_core.inputs.input import InputMetaData
 from three_ps_lcca_core.inputs.input_global import InputGlobalMetaData
 from three_ps_lcca_core.inputs.wpi import WPIMetaData
-import math
-
-CONSTRUCTION_COST_KEYS = [
-    "initial_construction_cost",
-    "initial_carbon_emissions_cost",
-    "superstructure_construction_cost",
-    "total_scrap_value",  # any sign: the GUI sends it negative
-]
 
 
-def check_construction_costs(construction_costs):
-    """Each cost must be a finite number; all but scrap value >= 0; superstructure <= initial."""
-    if not isinstance(construction_costs, dict):
-        raise TypeError("construction_costs must be a dict.")
-    for key in CONSTRUCTION_COST_KEYS:
-        if key not in construction_costs:
-            raise KeyError(f"construction_costs is missing '{key}'.")
-        value = construction_costs[key]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise TypeError(f"construction_costs['{key}'] must be a number, got {value!r}")
-        if not math.isfinite(value):
-            raise ValueError(f"construction_costs['{key}'] must be a finite number, got {value}")
-        if key != "total_scrap_value" and value < 0:
-            raise ValueError(f"construction_costs['{key}'] must be >= 0, got {value}")
-    if construction_costs["superstructure_construction_cost"] > construction_costs["initial_construction_cost"]:
-        raise ValueError("superstructure_construction_cost cannot exceed initial_construction_cost.")
-
-
-def run_full_lcc_analysis(input_data, construction_costs, wpi=None, debug=False):
+def run_full_lcc_analysis(input_data, wpi=None, debug=False):
     """
     Entry point for the OSDAG LCC module.
     Validates input, coordinates Road User Cost (RUC) calculations, and
     computes Life Cycle Stage Costs.
 
     Args:
-        input_data (dict | InputMetaData | InputGlobalMetaData): Project input.
-        construction_costs (dict): Initial construction costs.
+        input_data (dict | InputMetaData | InputGlobalMetaData): Project input,
+            including the construction_costs section (initial cost, initial kgCO2e,
+            scrap value).
         wpi (dict | WPIMetaData, optional): Wholesale price index. Required when
             use_global_road_user_calculations is False.
         debug (bool, optional): If True, dumps intermediate inputs to JSON.
@@ -100,8 +75,6 @@ def run_full_lcc_analysis(input_data, construction_costs, wpi=None, debug=False)
     # wpi=None is valid: when is_global=True, eval_wpi=False so wpi is never inspected;
     # when is_global=False, eval_wpi=True and the validator will raise if wpi is required but absent.
 
-    check_construction_costs(construction_costs)
-
     # --- 3b. Dump all normalised inputs for debugging ---
     if debug:
         dump_to_file(
@@ -109,7 +82,6 @@ def run_full_lcc_analysis(input_data, construction_costs, wpi=None, debug=False)
             {
                 "is_global": is_global,
                 "input_data": input_data,
-                "construction_costs": construction_costs,
                 "wpi": wpi,
             },
         )
@@ -141,7 +113,8 @@ def run_full_lcc_analysis(input_data, construction_costs, wpi=None, debug=False)
     stage_params = input_data.get("maintenance_and_stage_parameters", {}).copy()
     stage_params["general"] = input_data.get("general_parameters", {})
 
-    # Add RUC results to construction costs
+    # Construction costs plus RUC results (a copy: input_data is not changed)
+    construction_costs = dict(input_data["construction_costs"])
     construction_costs["daily_road_user_cost_with_vehicular_emissions"] = ruc_results
 
     if debug:

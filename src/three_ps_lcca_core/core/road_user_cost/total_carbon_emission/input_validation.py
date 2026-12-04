@@ -35,11 +35,11 @@ def validate_vehicle_data(vehicle_data: dict) -> tuple[bool, list[str]]:
         elif data['vehicles_per_day'] <= 0:
             errors.append(f"'{vehicle_type}' must have a positive 'vehicles_per_day' value.")
 
-        # Check for 'carbon_emissions_kgCO2e_per_km'
-        if 'carbon_emissions_kgCO2e_per_km' not in data or not isinstance(data['carbon_emissions_kgCO2e_per_km'], (int, float)):
-            errors.append(f"'{vehicle_type}' is missing 'carbon_emissions_kgCO2e_per_km' or it's not a valid number.")
-        elif data['carbon_emissions_kgCO2e_per_km'] <= 0:
-            errors.append(f"'{vehicle_type}' must have a positive 'carbon_emissions_kgCO2e_per_km' value.")
+        # Check for 'kgCO2e_per_km'
+        if 'kgCO2e_per_km' not in data or not isinstance(data['kgCO2e_per_km'], (int, float)):
+            errors.append(f"'{vehicle_type}' is missing 'kgCO2e_per_km' or it's not a valid number.")
+        elif data['kgCO2e_per_km'] <= 0:
+            errors.append(f"'{vehicle_type}' must have a positive 'kgCO2e_per_km' value.")
 
     # Return validation result
     is_valid = len(errors) == 0

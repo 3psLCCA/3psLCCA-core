@@ -62,7 +62,7 @@ wpi_object = WPIMetaData(
             minor=1.105509433962264,
             vot_cost=1.2783003300330034,
         ),
-        o_buses=VehicleWPI(
+        ordinary_buses=VehicleWPI(
             petrol=1.7209601873536298,
             diesel=1.7102754237288134,
             engine_oil=1.4496951219512195,
@@ -80,7 +80,7 @@ wpi_object = WPIMetaData(
             minor=1.105509433962264,
             vot_cost=1.2783003300330034,
         ),
-        d_buses=VehicleWPI(
+        deluxe_buses=VehicleWPI(
             petrol=1.7209601873536298,
             diesel=1.7102754237288134,
             engine_oil=1.4496951219512195,

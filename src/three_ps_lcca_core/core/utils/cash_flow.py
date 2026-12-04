@@ -20,7 +20,7 @@ from ..stage_cost.utils.present_worth_factor import sum_of_present_worth_factor,
 
 def build_cash_flow(stage_params, results):
     general = stage_params["general"]
-    use = stage_params["use_stage_cost"]
+    use = stage_params["stage_costs"]
     inflation = 1 + general["inflation_rate_percent"] / 100
     r = inflation / (1 + general["discount_rate_percent"] / 100)
     common = dict(
@@ -31,7 +31,7 @@ def build_cash_flow(stage_params, results):
         construction_period=general["construction_period_months"] / 12,
     )
     demolition_months = stage_params["end_of_life_stage_costs"]["demolition_and_disposal"][
-        "duration_for_demolition_and_disposal_in_months"
+        "duration_in_months"
     ]
     dem = demolition_spwi(**common, demolition_duration_years=demolition_months / 12, debug=True)
 
@@ -54,20 +54,24 @@ def build_cash_flow(stage_params, results):
     add(results["initial_stage"], [0], 1)
 
     # Use stage: one spwf per interval, as in StageCostCalculator
-    repair_interval = use["major"]["repair"]["interval_for_repair_and_rehabitation_in_years"]
-    bearing_interval = use["replacement_costs_for_bearing_and_expansion_joint"]["interval_of_replacement_in_years"]
+    repair_interval = use["major"]["repair"]["interval_in_years"]
+    bearing_interval = use["replacement_of_bearings"]["interval_in_years"]
+    joint_interval = use["replacement_of_expansion_joints"]["interval_in_years"]
     intervals = {
         "routine_inspection_costs": use["routine"]["inspection"]["interval_in_years"],
         "periodic_maintenance": use["routine"]["maintenance"]["interval_in_years"],
         "periodic_carbon_costs": use["routine"]["maintenance"]["interval_in_years"],
-        "major_inspection_costs": use["major"]["inspection"]["interval_for_repair_and_rehabitation_in_years"],
+        "major_inspection_costs": use["major"]["inspection"]["interval_in_years"],
         "major_repair_cost": repair_interval,
         "major_repair_material_carbon_emission_costs": repair_interval,
         "major_repair_vehicular_emission_costs": repair_interval,
         "major_repair_road_user_costs": repair_interval,
-        "replacement_costs_for_bearing_and_expansion_joint": bearing_interval,
-        "vehicular_emission_costs_for_replacement_of_bearing_and_expansion_joint": bearing_interval,
-        "road_user_costs_for_replacement_of_bearing_and_expansion_joint": bearing_interval,
+        "replacement_costs_for_bearings": bearing_interval,
+        "vehicular_emission_costs_for_replacement_of_bearings": bearing_interval,
+        "road_user_costs_for_replacement_of_bearings": bearing_interval,
+        "replacement_costs_for_expansion_joints": joint_interval,
+        "vehicular_emission_costs_for_replacement_of_expansion_joints": joint_interval,
+        "road_user_costs_for_replacement_of_expansion_joints": joint_interval,
     }
     for category, items in results["use_stage"].items():
         for item, total in items.items():

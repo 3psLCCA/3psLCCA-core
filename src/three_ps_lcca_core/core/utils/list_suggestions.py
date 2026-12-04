@@ -25,7 +25,7 @@ def get_IRC_standard_suggestions():
         {"code": c.TWO_WHEELERS, "name": "Two Wheeler", "fuel_type": [c.PETROL]},
         # {"code": c.BUSES, "name": "Buses", "fuel_type": [c.DIESEL]},
         {"code": c.O_BUSES, "name": "Ordinary Buses", "fuel_type": [c.DIESEL]},
-        {"code": c.D_BUSES, "name": "Delux Buses", "fuel_type": [c.DIESEL]},
+        {"code": c.D_BUSES, "name": "Deluxe Buses", "fuel_type": [c.DIESEL]},
         {
             "code": c.LCV,
             "name": "Light Commercial Vehicle (LCV)",

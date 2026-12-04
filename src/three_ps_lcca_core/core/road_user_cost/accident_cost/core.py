@@ -17,7 +17,7 @@ def accident_cost(traffic_input, wpi, debug=False):
     # ------------------------------------------------------------------
     # 1. Extract Inputs
     # ------------------------------------------------------------------
-    add_in = traffic_input["additional_inputs"]
+    add_in = traffic_input["road_and_detour"]
     vehicle_data = traffic_input["vehicle_data"]
     severity_dist_percent = traffic_input["accident_severity_distribution"]
 
@@ -26,7 +26,7 @@ def accident_cost(traffic_input, wpi, debug=False):
     # ------------------------------------------------------------------
     total_adt = sum(v["vehicles_per_day"] for v in vehicle_data.values())
     dist_km = add_in["additional_reroute_distance_km"]
-    crash_rate_annual = add_in["crash_rate_accidents_per_million_km"]
+    crash_rate_annual = add_in["crash_rate_accidents_per_million_road_km_per_day"]
     wz_multiplier = add_in["work_zone_multiplier"]
 
     # Annual crash rate per million vehicle-km → daily accidents
@@ -42,7 +42,8 @@ def accident_cost(traffic_input, wpi, debug=False):
     calculated_severity_counts = {}
     human_breakdown = {}
 
-    for severity, weight in severity_dist_percent.items():
+    for key, weight in severity_dist_percent.items():
+        severity = key.removesuffix("_percent")  # input minor_percent -> table key minor
         severity_count = total_daily_accidents * weight / 100
         calculated_severity_counts[severity] = round(severity_count, 8)
 
@@ -73,8 +74,8 @@ def accident_cost(traffic_input, wpi, debug=False):
     for v_key, v_info in vehicle_data.items():
         lookup_key = c.O_BUSES if v_key == c.D_BUSES else v_key
 
-        if "accident_percentage" in v_info:
-            accident_pct = v_info["accident_percentage"]
+        if "accident_share_percent" in v_info:
+            accident_pct = v_info["accident_share_percent"]
             note = None
         else:
             accident_pct = 0
@@ -134,7 +135,7 @@ def accident_cost(traffic_input, wpi, debug=False):
             "distribution_checks": {
                 "severity_percentage_sum": sum(severity_dist_percent.values()),
                 "vehicle_accident_percentage_sum": round(
-                    sum(v.get("accident_percentage", 0)
+                    sum(v.get("accident_share_percent", 0)
                         for v in vehicle_data.values()), 2
                 )
             },

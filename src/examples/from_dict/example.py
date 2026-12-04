@@ -25,19 +25,7 @@ from examples.from_dict.wpi import wpi
 
 
 # ============================================================
-# 1️⃣ DEFINE CONSTRUCTION COST BREAKDOWN
-# ============================================================
-
-life_cycle_construction_cost_breakdown = {
-    "initial_construction_cost": 12843979.44,
-    "initial_carbon_emissions_cost": 2065434.91,
-    "superstructure_construction_cost": 9356038.92,
-    "total_scrap_value": 2164095.02,
-}
-
-
-# ============================================================
-# 2️⃣ RUN ANALYSIS FUNCTION
+# 1️⃣ RUN ANALYSIS FUNCTION
 # ============================================================
 
 
@@ -47,9 +35,8 @@ def execute_analysis(input_data):
     """
 
     try:
-        results = run_full_lcc_analysis(
-            input_data, life_cycle_construction_cost_breakdown, wpi=wpi, debug=True
-        )
+        # construction costs are inside input_data["construction_costs"]
+        results = run_full_lcc_analysis(input_data, wpi=wpi, debug=True)
 
         print("✔ LCC Analysis Completed Successfully.")
         return results
@@ -61,7 +48,7 @@ def execute_analysis(input_data):
 
 
 # ============================================================
-# 3️⃣ MAIN EXECUTION
+# 2️⃣ MAIN EXECUTION
 # ============================================================
 
 # python -m examples.from_dict.example

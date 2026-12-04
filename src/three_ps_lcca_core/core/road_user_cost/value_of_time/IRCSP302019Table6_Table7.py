@@ -16,7 +16,7 @@ def valueofTravelTime(lane_type):
         IRC:SP:30-2019 — Table 6 and Table 7
 
     Notes:
-        1. 'o_buses' refers to Ordinary Buses and 'd_buses' refers to Deluxe Buses.
+        1. 'ordinary_buses' refers to Ordinary Buses and 'deluxe_buses' refers to Deluxe Buses.
         2. For "Value of Commodity on Different Types of Carriageways"
         (IRC SP 30-2019, Table 7), the returned values for LCV, HCV,
         and MCV represent "commodity holding cost" and are originally
@@ -73,7 +73,7 @@ def average_occupancy():
         corresponding average occupancy (persons/vehicle) as values.
 
     Notes:
-        1. 'o_buses' refers to Ordinary Buses and 'd_buses' refers to Deluxe Buses.
+        1. 'ordinary_buses' refers to Ordinary Buses and 'deluxe_buses' refers to Deluxe Buses.
         2. Values are average number of passengers per vehicle.
     """
 

@@ -4,8 +4,8 @@ from typing import Dict
 from three_ps_lcca_core.inputs.input import check_numbers
 
 VEHICLES = [
-    "small_cars", "big_cars", "two_wheelers", "o_buses",
-    "d_buses", "lcv", "hcv", "mcv",
+    "small_cars", "big_cars", "two_wheelers", "ordinary_buses",
+    "deluxe_buses", "lcv", "hcv", "mcv",
 ]
 
 
@@ -40,8 +40,8 @@ class WPIBlock:
     small_cars: VehicleWPI
     big_cars: VehicleWPI
     two_wheelers: VehicleWPI
-    o_buses: VehicleWPI
-    d_buses: VehicleWPI
+    ordinary_buses: VehicleWPI
+    deluxe_buses: VehicleWPI
     lcv: VehicleWPI
     hcv: VehicleWPI
     mcv: VehicleWPI

@@ -12,7 +12,7 @@ def validate_new(a, Traffic_Input, debug=False):
     errors = []
     # ... (Keep existing validation for 'a', lane_type, and hourly_dist) ...
 
-    additional_inputs = Traffic_Input.get("additional_inputs", {})
+    additional_inputs = Traffic_Input.get("road_and_detour", {})
 
     # Validate the new boolean toggle
     free_flow_toggle = additional_inputs.get(c.FORCE_FREE_FLOW_OFF_PEAK, False)
@@ -30,13 +30,13 @@ def calculate_total_adjusted_costs(a, Traffic_Input, debug=False):
     """
     validate_new(a, Traffic_Input, debug)
 
-    add_in = Traffic_Input["additional_inputs"]
+    add_in = Traffic_Input["road_and_detour"]
     vehicle_data = Traffic_Input["vehicle_data"]
 
     # 1. Extract Parameters
     hourly_dist = add_in.get(c.PEAK_HOURLY_DISTRIBUTION, [])
     h_capacity = add_in.get(c.HOURLY_CAPACITY)
-    lane = add_in.get("alternate_road_carriageway")
+    lane = add_in.get("alternate_road_lane_type")
     lane_type = CarriagewayStandards.get_velocity_class(lane)
     # New Toggle
     force_free_flow = add_in.get(c.FORCE_FREE_FLOW_OFF_PEAK, False)
@@ -119,7 +119,7 @@ def calculate_total_adjusted_costs(a, Traffic_Input, debug=False):
         }
 
         for v_key in input_vehicles:
-            formula_key = "buses" if v_key in ["o_buses", "d_buses"] else v_key
+            formula_key = "buses" if v_key in ["ordinary_buses", "deluxe_buses"] else v_key
             base_cost_key = (
                 v_key
                 if v_key in a["distanceCost"]
