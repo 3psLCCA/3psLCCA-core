@@ -2,6 +2,8 @@ from .road_user_cost.main import calculate_road_user_costs
 from .stage_cost.stage_cost import StageCostCalculator
 from .utils.cash_flow import build_cash_flow
 from .utils.clash_detector import mark_clashes, durations_from_inputs
+from .stage_cost_v2.schedule import resolve_schedule
+from .stage_cost_v2.report import write_report as write_schedule_report
 from .utils.dump_to_file import dump_to_file
 from .utils.list_suggestions import get_IRC_standard_suggestions
 from .utils.input_validator import ironclad_validator
@@ -23,7 +25,8 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
         wpi (dict | WPIMetaData, optional): Wholesale price index. Required when
             use_global_road_user_calculations is False.
         debug (bool, optional): If True, dumps intermediate inputs to JSON.
-        report (bool, optional): If True, writes the road user cost reports (VOC, accident, VOT, carbon) to report/.
+        report (bool, optional): If True, writes the road user cost reports (VOC, accident, VOT, carbon)
+            and the stage cost timeline and SPWF report to report/.
 
     Returns:
         dict: Stage-wise LCC results (initial, use, reconstruction, end-of-life).
@@ -124,6 +127,12 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
             {"stage_params": stage_params, "construction_costs": construction_costs},
         )
         dump_to_file("A0_Validation_report.json", validation_report)
+
+    # --- 6b. Stage cost v2 step 1: conflict-free timeline and SPWF per activity ---
+    if report:
+        schedule_tables = {}
+        resolve_schedule(stage_params, schedule_tables)
+        write_schedule_report(schedule_tables)
 
     # --- 7. Initialize and Run LCC Calculations ---
     stage_calc = StageCostCalculator(stage_params, construction_costs, debug)

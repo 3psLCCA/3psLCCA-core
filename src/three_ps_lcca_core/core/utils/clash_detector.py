@@ -133,6 +133,40 @@ def _blocked(span, kept_lists):
     return False
 
 
+def dropped_events(events, durations=None):
+    """
+    Indexes of the events that are dropped. events: list of (year, activity), activity
+    from ACTIVITIES. durations: activity -> years (missing = instant).
+    """
+    durations = durations or {}
+
+    # Each event with its time span
+    spans = []
+    for n, (year, activity) in enumerate(events):
+        y = float(year)
+        d = durations.get(activity, 0)
+        span = (y - d, y) if activity in ENDS_AT_EVENT_YEAR else (y, y + d)
+        spans.append((y, activity, tuple(round(t, YEAR_DECIMALS) for t in span), n))
+
+    # In BLOCKS row order; an event is dropped if a kept event that blocks it overlaps it
+    i = ACTIVITIES.index
+    spans.sort(key=lambda e: (i(e[1]), e[0]))
+    blockers = {b: [a for a in ACTIVITIES if BLOCKS[i(a)][i(b)]] for b in ACTIVITIES}
+    # Kept spans per activity, in start order (events of one activity come in year order),
+    # with the running max end so the backward search stops once nothing earlier reaches back
+    kept = {a: ([], [], []) for a in ACTIVITIES}  # starts, spans, max end so far
+    dropped = set()
+    for year, activity, span, n in spans:
+        if _blocked(span, (kept[a] for a in blockers[activity])):
+            dropped.add(n)
+        else:
+            starts, kept_spans, max_end = kept[activity]
+            starts.append(span[0])
+            kept_spans.append(span)
+            max_end.append(max(span[1], max_end[-1]) if max_end else span[1])
+    return dropped
+
+
 def mark_clashes(timeline, durations=None):
     """
     Copy of the timeline with every year marked: all original "components" are
@@ -142,33 +176,11 @@ def mark_clashes(timeline, durations=None):
         "recommended_components": the components that go ahead.
     The input is not changed. durations: activity -> years (missing = instant).
     """
-    durations = durations or {}
-
-    # One event per (year, activity) with its time span
-    events = []
-    for year, entry in timeline.items():
-        y = float(year)
-        for activity in {ACTIVITY_OF.get(item) for item in entry.get("components", {})} - {None}:
-            d = durations.get(activity, 0)
-            span = (y - d, y) if activity in ENDS_AT_EVENT_YEAR else (y, y + d)
-            events.append((y, activity, tuple(round(t, YEAR_DECIMALS) for t in span)))
-
-    # In BLOCKS row order; an event is dropped if a kept event that blocks it overlaps it
-    i = ACTIVITIES.index
-    events.sort(key=lambda e: (i(e[1]), e[0]))
-    blockers = {b: [a for a in ACTIVITIES if BLOCKS[i(a)][i(b)]] for b in ACTIVITIES}
-    # Kept spans per activity, in start order (events of one activity come in year order),
-    # with the running max end so the backward search stops once nothing earlier reaches back
-    kept = {a: ([], [], []) for a in ACTIVITIES}  # starts, spans, max end so far
-    dropped = set()
-    for year, activity, span in events:
-        if _blocked(span, (kept[a] for a in blockers[activity])):
-            dropped.add((year, activity))
-        else:
-            starts, spans, max_end = kept[activity]
-            starts.append(span[0])
-            spans.append(span)
-            max_end.append(max(span[1], max_end[-1]) if max_end else span[1])
+    # One event per (year, activity)
+    events = sorted({(float(year), ACTIVITY_OF[item])
+                     for year, entry in timeline.items()
+                     for item in entry.get("components", {}) if item in ACTIVITY_OF})
+    dropped = {events[n] for n in dropped_events(events, durations)}
 
     marked = {}
     for year, entry in timeline.items():
