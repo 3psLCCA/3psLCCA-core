@@ -118,8 +118,8 @@ def test_no_reconstruction_gives_note():
 # Through the full analysis on the example
 # ---------------------------------------------------------------------------
 def test_full_analysis_returns_stage_costs_and_cash_flow():
-    from examples.from_dict.Input import Input
-    from examples.from_dict.wpi import wpi
+    from fixed_inputs.Input import Input
+    from fixed_inputs.wpi import wpi
     from three_ps_lcca_core.core.main import run_full_lcc_analysis
     from three_ps_lcca_core.core.road_user_cost.main import calculate_road_user_costs
     from three_ps_lcca_core.core.stage_cost_v2.schedule import resolve_schedule
@@ -233,8 +233,8 @@ def test_template_is_the_hand_case(tables):
 
 
 def test_full_analysis_returns_report():
-    from examples.from_dict.Input import Input
-    from examples.from_dict.wpi import wpi
+    from fixed_inputs.Input import Input
+    from fixed_inputs.wpi import wpi
     from three_ps_lcca_core.core.main import run_full_lcc_analysis
 
     data = run_full_lcc_analysis(copy.deepcopy(Input), wpi, report=True)["report"]["stage_cost_report"]
@@ -244,8 +244,8 @@ def test_full_analysis_returns_report():
 
 
 def test_debug_writes_every_report_page(tmp_path, monkeypatch):
-    from examples.from_dict.Input import Input
-    from examples.from_dict.wpi import wpi
+    from fixed_inputs.Input import Input
+    from fixed_inputs.wpi import wpi
     from three_ps_lcca_core.core.main import run_full_lcc_analysis
 
     monkeypatch.chdir(tmp_path)

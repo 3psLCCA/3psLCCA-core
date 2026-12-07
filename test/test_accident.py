@@ -221,8 +221,8 @@ def test_severity_wpi_comes_from_first_wpi_entry():
 # ---------------------------------------------------------------------------
 @pytest.fixture
 def example():
-    from examples.from_dict.Input import Input
-    from examples.from_dict.wpi import wpi
+    from fixed_inputs.Input import Input
+    from fixed_inputs.wpi import wpi
     return copy.deepcopy(Input["traffic_and_road_data"]), wpi
 
 

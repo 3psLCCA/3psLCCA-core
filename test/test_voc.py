@@ -637,8 +637,8 @@ def test_voc_main_buses_combined_from_ordinary_and_deluxe():
 
 
 def test_voc_main_example_input_runs():
-    from examples.from_dict.Input import Input
-    from examples.from_dict.wpi import wpi
+    from fixed_inputs.Input import Input
+    from fixed_inputs.wpi import wpi
     ti = copy.deepcopy(Input["traffic_and_road_data"])
     summary = voc_core.main(ti, wpi)
     assert "mcv" not in summary["distanceCost"]  # example has mcv ADT 0
@@ -1340,8 +1340,8 @@ def test_daily_ruc_missing_key_raises():
 
 
 def test_road_user_costs_voc_part_end_to_end(tmp_path, monkeypatch):
-    from examples.from_dict.Input import Input
-    from examples.from_dict.wpi import wpi
+    from fixed_inputs.Input import Input
+    from fixed_inputs.wpi import wpi
     monkeypatch.chdir(tmp_path)  # the road user cost never writes files
     ti = Input["traffic_and_road_data"]
     res = calculate_road_user_costs(copy.deepcopy(ti), wpi)

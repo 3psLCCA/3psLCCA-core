@@ -1,6 +1,6 @@
 """Blind, black-box robustness tests for run_full_lcc_analysis.
 
-Every case starts from a deep copy of the example inputs (examples.from_dict.Input /
+Every case starts from a deep copy of the fixed test inputs (fixed_inputs.Input /
 Input_global), applies one or more mutations and checks one of three expectations:
 
   OK      -> must run and return finite numbers + a sane cash_flow
@@ -18,9 +18,9 @@ import pytest
 
 from three_ps_lcca_core.core.main import run_full_lcc_analysis
 from three_ps_lcca_core.constants import DAYS_IN_YEAR, DAYS_PER_MONTH
-from examples.from_dict.Input import Input
-from examples.from_dict.Input_global import Input_global
-from examples.from_dict.wpi import wpi as WPI
+from fixed_inputs.Input import Input
+from fixed_inputs.Input_global import Input_global
+from fixed_inputs.wpi import wpi as WPI
 
 
 # ---------------------------------------------------------------------------

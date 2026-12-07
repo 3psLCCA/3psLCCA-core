@@ -171,7 +171,7 @@ def test_timeline():
 # 4. Example input
 # ---------------------------------------------------------------------------
 def example_params():
-    from examples.from_dict.Input import Input
+    from fixed_inputs.Input import Input
     p = copy.deepcopy(Input["maintenance_and_stage_parameters"])
     p["general"] = copy.deepcopy(Input["general_parameters"])
     return p
@@ -267,8 +267,8 @@ def test_template_is_the_hand_case(tables):
 # 6. Through the full analysis
 # ---------------------------------------------------------------------------
 def test_full_analysis_returns_schedule_report(tmp_path, monkeypatch):
-    from examples.from_dict.Input import Input
-    from examples.from_dict.wpi import wpi
+    from fixed_inputs.Input import Input
+    from fixed_inputs.wpi import wpi
     from three_ps_lcca_core.core.main import run_full_lcc_analysis
     monkeypatch.chdir(tmp_path)
     data = run_full_lcc_analysis(copy.deepcopy(Input), wpi, report=True)["report"]["schedule_report"]
@@ -283,8 +283,8 @@ def test_full_analysis_returns_schedule_report(tmp_path, monkeypatch):
 
 
 def test_full_analysis_no_report_writes_nothing(tmp_path, monkeypatch):
-    from examples.from_dict.Input import Input
-    from examples.from_dict.wpi import wpi
+    from fixed_inputs.Input import Input
+    from fixed_inputs.wpi import wpi
     from three_ps_lcca_core.core.main import run_full_lcc_analysis
     monkeypatch.chdir(tmp_path)
     assert "report" not in run_full_lcc_analysis(copy.deepcopy(Input), wpi, report=False)
