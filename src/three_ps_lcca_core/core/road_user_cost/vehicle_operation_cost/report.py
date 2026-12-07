@@ -8,6 +8,7 @@ from ... import standard_keys as c
 
 NOTES = {
     "inputs": "Road geometry, hourly traffic capacity, and peak-hour traffic distribution inputs for the alternate route. Total Rise and Fall (RF) = Road Rise (RS) + Road Fall (FL). Standard unit prices, tyre lives, and fuel/lubricant rates are taken from IRC SP 30:2019 Table C1; PCU factors are taken from IRC 106:1990.",
+    "vehicle_speed": "Speed (km/hr) for each active vehicle class (ADT > 0), computed from lane type, Roughness (RG), Rise & Fall (RF), and carriageway width. The time costs in Step 1 depend on this speed.",
     "component_breakdown": "Step 1 — Per-component unit costs (Rs/km/veh) for each active vehicle class (ADT > 0). Costs are shown Including Tax (IT) and Excluding Tax (ET). For each component: Adjusted Cost = Base Cost × WPI. Distance conversions from Raw Qty: Tyre Cost = (Tyre Price × Number of Wheels) / Tyre Life; Fuel Cost = weighted sum of (Petrol/Diesel Consumption × Fuel Price / 1000) by petrol-diesel ratio (WPI shown is the effective petrol/diesel blend); Engine Oil = (Consumption × Oil Price) / 1000; Other Oil & Grease = (Consumption × Price) / 10000; Spare Parts & Maintenance Labour = Raw Value / 100 (Maintenance Labour uses the same base value for both IT and ET and is scaled by the Spare Parts WPI). Time costs (Fixed, Depreciation, Crew, Passenger Time, Commodity Holding) are already in Rs/km/veh before multiplying by their respective WPI.",
     "vehicle_voc": "Step 2a — Base VOC per vehicle class (ordinary and deluxe buses combined as buses). Speed (km/hr) is computed from lane type, Roughness (RG), Rise & Fall (RF), and carriageway width. Dist_IT/ET = sum of Adjusted Distance Costs from Step 1; Time_IT/ET = sum of Adjusted Time Costs from Step 1 (Rs/km/veh).",
     "pcu": "Step 2b — Traffic PCU per vehicle class. Traffic Share (%) = (ADT / Total ADT) × 100. PCU factor (IRC 106:1990): uses the 5% value if Share < 5%, the 10% value if Share >= 10%, or linearly interpolates as PCU_5 + (PCU_10 - PCU_5) × (Share - 5) / 5 when 5% <= Share < 10%. Daily PCU = ADT × PCU.",
@@ -68,6 +69,12 @@ def _component_row(vehicle, kind, comp, raw, unit, entry):
     }
 
 
+def speed_rows(base, adjusted):
+    """Speed (km/hr) of each vehicle that has a row in the component breakdown."""
+    return [{"Vehicle": vt, "Speed_kmph": r(base[vt]["velocity"][c.VALUE])}
+            for vt in adjusted["distanceCost"]]
+
+
 def component_rows(base, adjusted):
     """base: model output before WPI; adjusted: WPI-adjusted components (with WPI_Debugger)."""
     rows = []
@@ -122,6 +129,7 @@ def report_data(tables):
         "report_title": "VOC Calculation Report (voc_per_km)",
         "tables": {
             "inputs": tables["inputs"],
+            "vehicle_speed": tables["vehicle_speed"],
             "component_breakdown": tables["component_breakdown"],
             "vehicle_voc_and_pcu": table("vehicle_voc_and_pcu", step2),
             "congestion_states_and_voc": tables["congestion_states_and_voc"],

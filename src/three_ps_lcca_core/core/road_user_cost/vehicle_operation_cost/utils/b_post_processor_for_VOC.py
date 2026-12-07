@@ -1,6 +1,6 @@
 from typing import Any, Dict
 from .c_wpi_adjustment import VOCPostProcessor, calculate_total_cost
-from ..report import table, component_rows
+from ..report import table, component_rows, speed_rows
 
 def post_process(outputFromVocOutputBuilder: Dict[str, Any], wpi: Dict[str, Any], tables: Dict[str, Any] = None) -> Dict[str, Any]:
     """Orchestrates the WPI adjustment and adds the component breakdown table to 'tables'."""
@@ -15,6 +15,8 @@ def post_process(outputFromVocOutputBuilder: Dict[str, Any], wpi: Dict[str, Any]
     summaryOfVOC = calculate_total_cost(wpiAdjustedValues)
 
     if tables is not None:
+        tables["vehicle_speed"] = table(
+            "vehicle_speed", speed_rows(outputFromVocOutputBuilder, wpiAdjustedValues))
         tables["component_breakdown"] = table(
             "component_breakdown", component_rows(outputFromVocOutputBuilder, wpiAdjustedValues))
 

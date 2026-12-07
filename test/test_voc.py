@@ -1102,7 +1102,7 @@ def test_golden_voc_per_km():
 # ===========================================================================
 # 9. Report tables (light)
 # ===========================================================================
-REPORT_KEYS = {"inputs", "component_breakdown", "vehicle_voc", "pcu",
+REPORT_KEYS = {"inputs", "vehicle_speed", "component_breakdown", "vehicle_voc", "pcu",
                "congestion_states_and_voc", "final_voc_per_km"}
 
 
@@ -1135,7 +1135,7 @@ def test_report_tables_shape_and_consistency(report_tables):
 def test_report_data(report_tables):
     tables, _ = report_tables
     data = voc_report.report_data(tables)
-    assert set(data["tables"]) == {"inputs", "component_breakdown", "vehicle_voc_and_pcu",
+    assert set(data["tables"]) == {"inputs", "vehicle_speed", "component_breakdown", "vehicle_voc_and_pcu",
                                    "congestion_states_and_voc", "final_voc_per_km"}
     step2 = {r["Vehicle"]: r for r in data["tables"]["vehicle_voc_and_pcu"]["rows"]}
     assert step2["deluxe_buses"]["Dist_ET"] == step2["ordinary_buses"]["Dist_ET"]  # shared bus model
@@ -1196,6 +1196,16 @@ def test_report_inputs_rows(report_tables):
     assert rows["road_roughness_mm_per_km"] == RG
     assert rows["rf_rise_and_fall_factor"] == RS + FL  # RF = RS + FL
     assert rows["hourly_capacity"] == 1900
+
+
+def test_report_vehicle_speed_every_row(report_tables):
+    tables, _ = report_tables
+    lane, W, RG, RS, FL = REPORT_ROAD
+    rows = {r["Vehicle"]: r["Speed_kmph"] for r in tables["vehicle_speed"]["rows"]}
+    assert set(rows) == {"small_cars", "big_cars", "two_wheelers", "buses", "lcv", "hcv", "mcv"}
+    for vt, speed in rows.items():
+        e = expected_model(vt, LANE_CLASS[lane], W, RG, RS, FL, PWR)
+        assert speed == pytest.approx(e["V"], **R4), vt
 
 
 def test_report_component_breakdown_every_row(report_tables):

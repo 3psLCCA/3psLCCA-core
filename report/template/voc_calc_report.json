@@ -15,6 +15,12 @@
         { "Param": "Peak Distribution", "Key": "peak_hourly_distribution", "Value": [0.10, 0.08], "Unit": "-" }
       ]
     },
+    "vehicle_speed": {
+      "_notes": "Speed (km/hr) for each active vehicle class (ADT > 0).",
+      "rows": [
+        { "Vehicle": "small_cars", "Speed_kmph": 0.0 }
+      ]
+    },
     "component_breakdown": {
       "_notes": "Step 1 — Per-component unit costs (Rs/km/veh) for each active vehicle class (ADT > 0). Costs are shown Including Tax (IT) and Excluding Tax (ET). For each component: Adjusted Cost = Base Cost × WPI. Distance conversions from Raw Qty: Tyre Cost = (Tyre Price × Number of Wheels) / Tyre Life; Fuel Cost = weighted sum of (Petrol/Diesel Consumption × Fuel Price / 1000) by petrol-diesel ratio; Engine Oil = (Consumption × Oil Price) / 1000; Other Oil & Grease = (Consumption × Price) / 10000; Spare Parts & Maintenance Labour = Raw Value / 100 (Maintenance Labour uses the same base value for both IT and ET and is scaled by the Spare Parts WPI). Time costs (Fixed, Depreciation, Crew, Passenger Time, Commodity Holding) are already in Rs/km/veh before multiplying by their respective WPI.",
       "rows": [
