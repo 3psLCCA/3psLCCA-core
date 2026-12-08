@@ -1,0 +1,216 @@
+name: Release
+
+# Push a tag such as v1.4.0 (stable) or v1.4.0rc1 (pre-release). The tag is the version.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+  workflow_dispatch:   # re-run for an existing tag: choose the tag in "Use workflow from"
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PACKAGE_NAME: three-ps-lcca-core
+
+jobs:
+  validate-tag:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.parse.outputs.version }}
+      is_prerelease: ${{ steps.parse.outputs.is_prerelease }}
+      label: ${{ steps.parse.outputs.label }}
+    steps:
+      - name: Parse and validate tag
+        id: parse
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # vMAJOR.MINOR.PATCH with an optional aN / bN / rcN suffix
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?)$ ]]; then
+            echo "::error::Tag '$TAG' is not a release tag (expected vX.Y.Z or vX.Y.ZrcN / aN / bN)"
+            exit 1
+          fi
+          VERSION="${BASH_REMATCH[1]}"
+          SUFFIX="${BASH_REMATCH[2]}"
+          if [[ -n "$SUFFIX" ]]; then
+            IS_PRERELEASE=true
+            LABEL=rc
+          else
+            IS_PRERELEASE=false
+            LABEL=main
+          fi
+          echo "version=$VERSION"             >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "label=$LABEL"                 >> "$GITHUB_OUTPUT"
+          echo "Tag=$TAG  Version=$VERSION  Prerelease=$IS_PRERELEASE  Label=$LABEL"
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pytest
+      - name: Run tests
+        env:
+          PYTHONPATH: src
+        run: python -m pytest -q
+
+  build-conda:
+    needs: [validate-tag, test]
+    runs-on: ubuntu-latest
+    env:
+      PKG_VERSION: ${{ needs.validate-tag.outputs.version }}   # conda-recipe/meta.yaml reads it
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # setuptools-scm needs the tags
+
+      - name: Set up conda
+        uses: conda-incubator/setup-miniconda@v4
+        with:
+          miniforge-version: latest
+          auto-update-conda: true
+          channels: conda-forge
+          channel-priority: strict
+          python-version: "3.12"
+
+      - name: Install build tooling
+        shell: bash -el {0}
+        run: conda install -y conda-build
+
+      - name: Build conda package
+        shell: bash -el {0}
+        run: conda build conda-recipe --channel conda-forge --output-folder dist-conda
+
+      - name: Verify built version matches the tag
+        shell: bash -el {0}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(dist-conda/*/*.conda)
+          [[ ${#files[@]} -gt 0 ]] || { echo "::error::No conda package was built"; exit 1; }
+          for f in "${files[@]}"; do
+            echo "$f"
+            if [[ "$(basename "$f")" != *"-${PKG_VERSION}-"* ]]; then
+              echo "::error::$f does not contain version ${PKG_VERSION}"
+              exit 1
+            fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conda-packages
+          path: dist-conda/**/*.conda
+          if-no-files-found: error
+
+  build-web:
+    needs: [validate-tag, test]
+    runs-on: ubuntu-latest
+    env:
+      SETUPTOOLS_SCM_PRETEND_VERSION: ${{ needs.validate-tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # setuptools-scm needs the tags
+
+      # The Brython 3.15 stdlib is CPython 3.15 code, and the minifier parses it with this Python
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+
+      - name: Install build tooling
+        run: python -m pip install build -r web/requirements.txt
+
+      - name: Build wheel
+        run: python -m build --wheel --outdir dist
+
+      - name: Build browser archive
+        run: python web/build.py --wheel dist/*.whl --out dist-web
+
+      - name: Write checksums
+        run: |
+          set -euo pipefail
+          cp dist/*.whl dist-web/
+          cd dist-web
+          sha256sum *.zip *.whl > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-packages
+          path: |
+            dist-web/*.zip
+            dist-web/*.whl
+            dist-web/SHA256SUMS
+          if-no-files-found: error
+
+  github-release:
+    needs: [validate-tag, build-conda, build-web]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # to create the Release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: conda-packages
+          path: dist-conda
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-packages
+          path: dist-web
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ env.PACKAGE_NAME }} ${{ needs.validate-tag.outputs.version }}
+          prerelease: ${{ needs.validate-tag.outputs.is_prerelease == 'true' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist-conda/**/*.conda
+            dist-web/*.zip
+            dist-web/*.whl
+            dist-web/SHA256SUMS
+
+  anaconda-upload:
+    # Upload only after the GitHub Release exists, so anaconda.org never has a version that GitHub does not
+    needs: [validate-tag, github-release]
+    runs-on: ubuntu-latest
+    environment: release   # holds the ANACONDA_KEY secret; can require an approval
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: conda-packages
+          path: dist-conda
+
+      - name: Set up conda
+        uses: conda-incubator/setup-miniconda@v4
+        with:
+          miniforge-version: latest
+          channels: conda-forge
+
+      - name: Install anaconda-client
+        shell: bash -el {0}
+        run: conda install -y anaconda-client
+
+      - name: Upload to anaconda.org
+        shell: bash -el {0}
+        env:
+          ANACONDA_API_TOKEN: ${{ secrets.ANACONDA_KEY }}
+          ANACONDA_USER: ${{ vars.ANACONDA_USER }}
+          LABEL: ${{ needs.validate-tag.outputs.label }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(dist-conda/*/*.conda)
+          [[ ${#files[@]} -gt 0 ]] || { echo "::error::Nothing to upload"; exit 1; }
+          anaconda upload --user "$ANACONDA_USER" --label "$LABEL" --skip-existing "${files[@]}"
