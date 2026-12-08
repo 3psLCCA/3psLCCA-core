@@ -16,14 +16,14 @@ dynamic = ["version"]   # The version will be determined by setuptools_scm based
 dependencies = []
 requires-python = ">= 3.12"
 
-description = "A Python package for performing life cycle cost analysis (LCCA) on three primary steel design options: hot-rolled, cold-formed, and built-up steel sections. This package provides tools and functions to evaluate the economic performance of these steel design options over their entire life cycle, including initial costs, maintenance costs, and end-of-life costs. It is designed to assist engineers and decision-makers in selecting the most cost-effective steel design option for their projects."
+description = "Life cycle cost analysis (LCCA) of bridges: the costs of the initial, use, reconstruction and end-of-life stages, each split into economic, environmental and social pillars."
 
 authors = [
     {name = "Osdag", email = "osdag@fossee.in"}
 ]
 readme = "README.md"
 license = {file = "LICENSE"}
-keywords = ["steel design", "life cycle analysis", "engineering"]
+keywords = ["life cycle cost analysis", "LCCA", "bridge", "road user cost", "engineering"]
 
 [project.scripts]
 
