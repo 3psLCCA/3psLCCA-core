@@ -78,8 +78,9 @@ coverage.xml
 .env
 
 **/debug
-# Generated reports
-**/report/
+# Generated reports. The templates are hand-written and the tests read them, so keep them.
+**/report/*
+!/report/template/
 
 # Example output
 src/examples/from_dict/output.txt

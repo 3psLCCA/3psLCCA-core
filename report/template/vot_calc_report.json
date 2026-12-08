@@ -1,0 +1,27 @@
+{
+  "report_title": "Value of Time (VOT) Calculation Report",
+  "tables": {
+    "inputs": {
+      "_notes": "Route lane class and additional travel time caused by the detour. Additional travel time in minutes is divided by 60 to obtain Additional Hours. Base hourly travel time values and average vehicle occupancies are taken from IRC SP 30:2019 Tables 6 & 7.",
+      "rows": [
+        { "Param": "Alternate Road Lane Type", "Key": "alternate_road_lane_type", "Value": "2L", "Unit": "-" },
+        { "Param": "Additional Travel Time", "Key": "additional_travel_time_min", "Value": 15.0, "Unit": "min" },
+        { "Param": "Additional Travel Time (Hours)", "Key": "additional_hours", "Value": 0.25, "Unit": "hr" }
+      ]
+    },
+    "vot_by_vehicle": {
+      "_notes": "Daily Value of Time cost per vehicle class (Rs/day). Adjusted VOT (Rs/hr) = Base VOT (Rs/hr) × WPI Factor. Daily VOT Cost = Adjusted VOT × Additional Hours × Occupancy (persons/vehicle) × ADT (vehicles/day).",
+      "rows": [
+        { "Vehicle": "small_cars", "ADT": 1000, "Occupancy": 2.0, "Base_VOT_per_hr": 0.0, "WPI_Factor": 1.0, "Adj_VOT_per_hr": 0.0, "Add_Hours": 0.25, "Daily_VOT_Cost": 0.0 },
+        { "Vehicle": "two_wheelers", "ADT": 1000, "Occupancy": 1.5, "Base_VOT_per_hr": 0.0, "WPI_Factor": 1.0, "Adj_VOT_per_hr": 0.0, "Add_Hours": 0.25, "Daily_VOT_Cost": 0.0 },
+        { "Vehicle": "hcv", "ADT": 500, "Occupancy": 1.0, "Base_VOT_per_hr": 0.0, "WPI_Factor": 1.0, "Adj_VOT_per_hr": 0.0, "Add_Hours": 0.25, "Daily_VOT_Cost": 0.0 }
+      ]
+    },
+    "final_vot_per_day": {
+      "_notes": "Total daily Value of Time cost (Rs/day) summed across all vehicle classes. This total is added directly into the daily Road User Cost.",
+      "rows": [
+        { "Total_ADT": 2500, "Additional_Hours": 0.25, "Total_VOT_Rs_per_day": 0.0 }
+      ]
+    }
+  }
+}

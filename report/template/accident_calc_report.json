@@ -1,0 +1,36 @@
+{
+  "report_title": "Accident Cost Calculation Report",
+  "tables": {
+    "inputs": {
+      "_notes": "Exposure inputs for daily accident estimation. Total Daily Accidents = (Crash Rate × Work Zone Multiplier × Additional Reroute Distance) / 1,000,000. Base human injury costs and vehicle damage costs are taken from IRC SP 30:2019 Tables 8 & 9.",
+      "rows": [
+        { "Param": "Additional Reroute Distance", "Key": "additional_reroute_distance_km", "Value": 2.5, "Unit": "km" },
+        { "Param": "Crash Rate", "Key": "crash_rate_accidents_per_million_road_km_per_day", "Value": 0.0, "Unit": "accidents / 10^6 km / day" },
+        { "Param": "Work Zone Multiplier", "Key": "work_zone_multiplier", "Value": 1.0, "Unit": "-" },
+        { "Param": "Total Daily Accidents", "Key": "calculated_total_daily_accidents", "Value": 0.0, "Unit": "accidents/day" }
+      ]
+    },
+    "human_cost_by_severity": {
+      "_notes": "Human accident cost by severity level (INR/day). Accident Count = Total Daily Accidents × (Severity % / 100). Adjusted Cost = Base Cost (Table 8) × WPI Factor for that severity. The WPI Factor is the average of the vehicle WPI rows for that severity, weighted by accident share (a plain average if all shares are 0). Total Human Cost = Accident Count × Adjusted Cost.",
+      "rows": [
+        { "Severity": "fatal", "Severity_Pct": 0.0, "Accident_Count": 0.0, "Base_Cost": 0.0, "WPI_Factor": 1.0, "Adj_Cost": 0.0, "Total_Human_Cost": 0.0 },
+        { "Severity": "major", "Severity_Pct": 0.0, "Accident_Count": 0.0, "Base_Cost": 0.0, "WPI_Factor": 1.0, "Adj_Cost": 0.0, "Total_Human_Cost": 0.0 },
+        { "Severity": "minor", "Severity_Pct": 0.0, "Accident_Count": 0.0, "Base_Cost": 0.0, "WPI_Factor": 1.0, "Adj_Cost": 0.0, "Total_Human_Cost": 0.0 }
+      ]
+    },
+    "vehicle_damage_by_vehicle": {
+      "_notes": "Vehicle property damage cost by vehicle class (INR/day). Accident Count = Total Daily Accidents × (Accident Share % / 100); missing accident share defaults to 0%. Deluxe buses use ordinary bus damage rates. Adjusted Damage Cost = Base Damage Cost (Table 9) × Property Damage WPI Factor. Total Damage Cost = Accident Count × Adjusted Damage Cost.",
+      "rows": [
+        { "Vehicle": "small_cars", "ADT": 1000, "Accident_Share_Pct": 0.0, "Accident_Count": 0.0, "Base_Damage_Cost": 0.0, "WPI_Factor": 1.0, "Adj_Damage_Cost": 0.0, "Total_Damage_Cost": 0.0 },
+        { "Vehicle": "two_wheelers", "ADT": 1000, "Accident_Share_Pct": 0.0, "Accident_Count": 0.0, "Base_Damage_Cost": 0.0, "WPI_Factor": 1.0, "Adj_Damage_Cost": 0.0, "Total_Damage_Cost": 0.0 },
+        { "Vehicle": "hcv", "ADT": 500, "Accident_Share_Pct": 0.0, "Accident_Count": 0.0, "Base_Damage_Cost": 0.0, "WPI_Factor": 1.0, "Adj_Damage_Cost": 0.0, "Total_Damage_Cost": 0.0 }
+      ]
+    },
+    "final_accident_cost_per_day": {
+      "_notes": "Total daily Accident Cost (INR/day) = Human Cost (sum across severities) + Vehicle Damage Cost (sum across vehicle classes). This total is added directly into the daily Road User Cost.",
+      "rows": [
+        { "Total_Daily_Accidents": 0.0, "Human_Cost_INR_per_day": 0.0, "Vehicle_Damage_Cost_INR_per_day": 0.0, "Total_Accident_Cost_INR_per_day": 0.0 }
+      ]
+    }
+  }
+}

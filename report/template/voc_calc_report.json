@@ -1,0 +1,65 @@
+{
+  "report_title": "VOC Calculation Report (voc_per_km)",
+  "tables": {
+    "inputs": {
+      "_notes": "Road geometry, hourly traffic capacity, and peak-hour traffic distribution inputs for the alternate route. Total Rise and Fall (RF) = Road Rise (RS) + Road Fall (FL). Standard unit prices, tyre lives, and fuel/lubricant rates are taken from IRC SP 30:2019 Table C1; PCU factors are taken from IRC 106:1990.",
+      "rows": [
+        { "Param": "Alternate Road Lane Type", "Key": "alternate_road_lane_type", "Value": "2L", "Unit": "-" },
+        { "Param": "Carriageway Width", "Key": "carriage_width_in_m", "Value": 7.0, "Unit": "m" },
+        { "Param": "Road Roughness (RG)", "Key": "road_roughness_mm_per_km", "Value": 2500, "Unit": "mm/km" },
+        { "Param": "Road Rise (RS)", "Key": "road_rise_m_per_km", "Value": 10.0, "Unit": "m/km" },
+        { "Param": "Road Fall (FL)", "Key": "road_fall_m_per_km", "Value": 10.0, "Unit": "m/km" },
+        { "Param": "Rise and Fall (RF)", "Key": "rf_rise_and_fall_factor", "Value": 20.0, "Unit": "m/km" },
+        { "Param": "Hourly Capacity", "Key": "hourly_capacity", "Value": 1500, "Unit": "PCU/hr" },
+        { "Param": "Force Free-Flow", "Key": "force_free_flow_off_peak", "Value": false, "Unit": "bool" },
+        { "Param": "Peak Distribution", "Key": "peak_hourly_distribution", "Value": [0.10, 0.08], "Unit": "-" }
+      ]
+    },
+    "vehicle_speed": {
+      "_notes": "Speed (km/hr) for each active vehicle class (ADT > 0).",
+      "rows": [
+        { "Vehicle": "small_cars", "Speed_kmph": 0.0 }
+      ]
+    },
+    "component_breakdown": {
+      "_notes": "Step 1 — Per-component unit costs (Rs/km/veh) for each active vehicle class (ADT > 0). Costs are shown Including Tax (IT) and Excluding Tax (ET). For each component: Adjusted Cost = Base Cost × WPI. Distance conversions from Raw Qty: Tyre Cost = (Tyre Price × Number of Wheels) / Tyre Life; Fuel Cost = weighted sum of (Petrol/Diesel Consumption × Fuel Price / 1000) by petrol-diesel ratio; Engine Oil = (Consumption × Oil Price) / 1000; Other Oil & Grease = (Consumption × Price) / 10000; Spare Parts & Maintenance Labour = Raw Value / 100 (Maintenance Labour uses the same base value for both IT and ET and is scaled by the Spare Parts WPI). Time costs (Fixed, Depreciation, Crew, Passenger Time, Commodity Holding) are already in Rs/km/veh before multiplying by their respective WPI.",
+      "rows": [
+        { "Vehicle": "small_cars", "Type": "Dist", "Component": "tyre_cost", "Raw_Qty": 0.0, "Unit": "km/tyre", "Base_IT": 0.0, "Base_ET": 0.0, "WPI": 1.0, "Adj_IT": 0.0, "Adj_ET": 0.0 },
+        { "Vehicle": "small_cars", "Type": "Dist", "Component": "fuel_cost", "Raw_Qty": 0.0, "Unit": "L/1000km", "Base_IT": 0.0, "Base_ET": 0.0, "WPI": 1.0, "Adj_IT": 0.0, "Adj_ET": 0.0 },
+        { "Vehicle": "small_cars", "Type": "Dist", "Component": "engine_oil", "Raw_Qty": 0.0, "Unit": "L/1000km", "Base_IT": 0.0, "Base_ET": 0.0, "WPI": 1.0, "Adj_IT": 0.0, "Adj_ET": 0.0 },
+        { "Vehicle": "small_cars", "Type": "Dist", "Component": "other_oil", "Raw_Qty": 0.0, "Unit": "L/10000km", "Base_IT": 0.0, "Base_ET": 0.0, "WPI": 1.0, "Adj_IT": 0.0, "Adj_ET": 0.0 },
+        { "Vehicle": "small_cars", "Type": "Dist", "Component": "grease", "Raw_Qty": 0.0, "Unit": "kg/10000km", "Base_IT": 0.0, "Base_ET": 0.0, "WPI": 1.0, "Adj_IT": 0.0, "Adj_ET": 0.0 },
+        { "Vehicle": "small_cars", "Type": "Dist", "Component": "spare_parts", "Raw_Qty": 0.0, "Unit": "paise/km", "Base_IT": 0.0, "Base_ET": 0.0, "WPI": 1.0, "Adj_IT": 0.0, "Adj_ET": 0.0 },
+        { "Vehicle": "small_cars", "Type": "Dist", "Component": "maintenance_labour", "Raw_Qty": 0.0, "Unit": "paise/km", "Base_IT": 0.0, "Base_ET": 0.0, "WPI": 1.0, "Adj_IT": 0.0, "Adj_ET": 0.0 },
+        { "Vehicle": "small_cars", "Type": "Time", "Component": "fixed_cost", "Raw_Qty": 0.0, "Unit": "Rs/km", "Base_IT": 0.0, "Base_ET": 0.0, "WPI": 1.0, "Adj_IT": 0.0, "Adj_ET": 0.0 },
+        { "Vehicle": "small_cars", "Type": "Time", "Component": "depreciation_cost", "Raw_Qty": 0.0, "Unit": "Rs/km", "Base_IT": 0.0, "Base_ET": 0.0, "WPI": 1.0, "Adj_IT": 0.0, "Adj_ET": 0.0 },
+        { "Vehicle": "small_cars", "Type": "Time", "Component": "crew_cost", "Raw_Qty": 0.0, "Unit": "Rs/km", "Base_IT": 0.0, "Base_ET": 0.0, "WPI": 1.0, "Adj_IT": 0.0, "Adj_ET": 0.0 },
+        { "Vehicle": "small_cars", "Type": "Time", "Component": "passenger_time_cost", "Raw_Qty": 0.0, "Unit": "Rs/km", "Base_IT": 0.0, "Base_ET": 0.0, "WPI": 1.0, "Adj_IT": 0.0, "Adj_ET": 0.0 },
+        { "Vehicle": "small_cars", "Type": "Time", "Component": "commodity_holding_cost", "Raw_Qty": 0.0, "Unit": "Rs/km", "Base_IT": 0.0, "Base_ET": 0.0, "WPI": 1.0, "Adj_IT": 0.0, "Adj_ET": 0.0 }
+      ]
+    },
+    "vehicle_voc_and_pcu": {
+      "_notes": "Step 2 — Traffic PCU & Base VOC Summary per vehicle class. Traffic Share (%) = (ADT / Total ADT) × 100. PCU factor (IRC 106:1990): uses the 5% value if Share < 5%, the 10% value if Share >= 10%, or linearly interpolates as PCU_5 + (PCU_10 - PCU_5) × (Share - 5) / 5 when 5% <= Share < 10%. Daily PCU = ADT × PCU. Speed (km/hr) is computed from lane type, Roughness (RG), Rise & Fall (RF), and carriageway width. Dist_IT/ET = sum of Adjusted Distance Costs from Step 1; Time_IT/ET = sum of Adjusted Time Costs from Step 1 (Rs/km/veh).",
+      "rows": [
+        { "Vehicle": "small_cars", "ADT": 1000, "Share_Pct": 40.0, "PCU": 1.00, "Daily_PCU": 1000.0, "Speed_kmph": 75.2, "Dist_IT": 0.0, "Dist_ET": 0.0, "Time_IT": 0.0, "Time_ET": 0.0 },
+        { "Vehicle": "two_wheelers", "ADT": 1000, "Share_Pct": 40.0, "PCU": 0.75, "Daily_PCU": 750.0, "Speed_kmph": 0.0, "Dist_IT": 0.0, "Dist_ET": 0.0, "Time_IT": 0.0, "Time_ET": 0.0 },
+        { "Vehicle": "hcv", "ADT": 500, "Share_Pct": 20.0, "PCU": 3.70, "Daily_PCU": 1850.0, "Speed_kmph": 0.0, "Dist_IT": 0.0, "Dist_ET": 0.0, "Time_IT": 0.0, "Time_ET": 0.0 },
+        { "Vehicle": "Total", "ADT": 2500, "Share_Pct": 100.0, "PCU": null, "Daily_PCU": 3600.0, "Speed_kmph": null, "Dist_IT": null, "Dist_ET": null, "Time_IT": null, "Time_ET": null }
+      ]
+    },
+    "congestion_states_and_voc": {
+      "_notes": "Step 3 — Temporal Congestion Adjustment across peak hours and the remaining off-peak hours of the 24-hour day. For each peak hour, Hourly PCU = Total Daily PCU × peak traffic share. For the off-peak period (Hrs = 24 minus number of peak hours; Share = 1 minus sum of peak shares), Hourly PCU = (Total Daily PCU × off-peak share) / off-peak Hrs. V/C (Calculated) = Hourly PCU / Hourly Capacity, and V/C (Used) = minimum of V/C (Calculated) and 1.0. Raw congestion factors (cd_Calc for distance, ct_Calc for time) are computed from IRC SP 30:2019 Tables 10 & 11 equations using road lane class and V/C (Used), and then clamped between 1.0 and 2.0 to get cd and ct (values below 1.0 become 1.0; values above 2.0 become 2.0). If Free-Flow is enabled during off-peak, cd and ct are set to 1.0. Effective Vehicles (Eff_Veh) = ADT × Share. Adjusted Distance Cost = Dist × cd × Eff_Veh; Adjusted Time Cost = Time × ct × Eff_Veh (Rs/km).",
+      "rows": [
+        { "State": "Peak_Hour_1", "Hrs": 1, "Share": 0.10, "Hourly_PCU": 360.0, "VC_Calc": 0.24, "VC_Used": 0.24, "Free_Flow": false, "Vehicle": "small_cars", "Eff_Veh": 100.0, "cd_Calc": 1.0, "cd": 1.0, "ct_Calc": 1.0, "ct": 1.0, "Adj_Dist_IT": 0.0, "Adj_Dist_ET": 0.0, "Adj_Time_IT": 0.0, "Adj_Time_ET": 0.0 },
+        { "State": "Peak_Hour_1", "Hrs": 1, "Share": 0.10, "Hourly_PCU": 360.0, "VC_Calc": 0.24, "VC_Used": 0.24, "Free_Flow": false, "Vehicle": "two_wheelers", "Eff_Veh": 100.0, "cd_Calc": 1.0, "cd": 1.0, "ct_Calc": 1.0, "ct": 1.0, "Adj_Dist_IT": 0.0, "Adj_Dist_ET": 0.0, "Adj_Time_IT": 0.0, "Adj_Time_ET": 0.0 },
+        { "State": "Off_Peak_Period", "Hrs": 22, "Share": 0.82, "Hourly_PCU": 134.18, "VC_Calc": 0.0895, "VC_Used": 0.0895, "Free_Flow": false, "Vehicle": "small_cars", "Eff_Veh": 820.0, "cd_Calc": 1.0, "cd": 1.0, "ct_Calc": 1.0, "ct": 1.0, "Adj_Dist_IT": 0.0, "Adj_Dist_ET": 0.0, "Adj_Time_IT": 0.0, "Adj_Time_ET": 0.0 }
+      ]
+    },
+    "final_voc_per_km": {
+      "_notes": "Step 4 — Final VOC per km (Rs/km). Dist_IT, Dist_ET, Time_IT, and Time_ET are the sums of Adj_Dist_IT, Adj_Dist_ET, Adj_Time_IT, and Adj_Time_ET across all periods and vehicle classes in Step 3. Total_IT = Dist_IT + Time_IT; Total_ET = Dist_ET + Time_ET. The final voc_per_km is Total_ET (Economic Total, Excluding Tax), which is multiplied by the additional rerouting distance (km) to obtain the daily VOC component of Road User Cost.",
+      "rows": [
+        { "Dist_IT": 0.0, "Dist_ET": 0.0, "Time_IT": 0.0, "Time_ET": 0.0, "Total_IT": 0.0, "Total_ET": 0.0, "voc_per_km": 0.0 }
+      ]
+    }
+  }
+}
