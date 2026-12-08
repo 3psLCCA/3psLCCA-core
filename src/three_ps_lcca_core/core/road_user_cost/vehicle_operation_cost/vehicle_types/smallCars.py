@@ -34,8 +34,8 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
         petrol: float = 30 + (844.085 / V) + 0.003 * (V ** 2) + 0.001 * RG + 0.3414 * RS - 0.2225 * FL
         diesel: float = 35 + (983.503 / V) + 0.003 * (V ** 2) + 0.002 * RG + 0.339 * RS - 0.4785 * FL
 
-        SP_ET: float = (0.0075 * (RG - 2000) * (10 ** -5)) * NP[c.ET]
-        SP_IT: float = (0.0075 * (RG - 2000) * (10 ** -5)) * NP[c.IT]
+        SP_ET: float = max(0.0, 0.0075 * (RG - 2000) * (10 ** -5)) * NP[c.ET]
+        SP_IT: float = max(0.0, 0.0075 * (RG - 2000) * (10 ** -5)) * NP[c.IT]
 
         ML: float = 1.79934 * SP_ET
         TL: float = 68771 - 147.9 * RF - 26.72 * (RG / W)

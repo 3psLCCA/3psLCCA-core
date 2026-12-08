@@ -14,6 +14,7 @@ Run with:  PYTHONPATH=src python -m pytest test/test_voc.py -q -p no:cacheprovid
 import copy
 import json
 import math
+import warnings
 
 import pytest
 
@@ -440,12 +441,16 @@ def test_hcv_mcv_require_power_weight_ratio(module):
         module.compute_voc(model_input(vt, "2L", 7.0, 3000, 1.0, 1.0, None))
 
 
-def test_negative_component_warns():
-    # RG < 2000 makes the small-car spare-parts term negative -> UserWarning, value passed through
-    with pytest.warns(UserWarning, match="spare_parts"):
-        out = smallCars.compute_voc(model_input("small_cars", "2L", 7.0, 1500, 0.0, 0.0))
-    assert out["VOC_summary"]["distance_related"]["spare_parts"]["ET"] == pytest.approx(
-        0.0075 * (-500) * 1e-5 * 273728 / 100)
+@pytest.mark.parametrize("module", [smallCars, bigCars])
+def test_car_spare_parts_floored_at_zero(module):
+    # RG < 2000 makes the (RG - 2000) spare-parts term negative; it is floored at 0, so no warning
+    vt = "small_cars" if module is smallCars else "big_cars"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = module.compute_voc(model_input(vt, "2L", 7.0, 1500, 0.0, 0.0))
+    distance = out["VOC_summary"]["distance_related"]
+    assert distance["spare_parts"]["ET"] == 0 and distance["spare_parts"]["IT"] == 0
+    assert distance["maintenance_labour"]["value"] == 0
 
 
 @pytest.mark.parametrize("RG", [1000, 2000, 2328])

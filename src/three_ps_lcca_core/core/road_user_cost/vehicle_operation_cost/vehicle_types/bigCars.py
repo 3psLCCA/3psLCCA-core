@@ -38,8 +38,8 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
             0.002*RG + 0.339*RS - 0.4785*FL
 
         # Spare parts
-        SP_ET: float = (0.0045 * (RG - 2000) * 1e-5) * NP[c.ET]
-        SP_IT: float = (0.0045 * (RG - 2000) * 1e-5) * NP[c.IT]
+        SP_ET: float = max(0.0, 0.0045 * (RG - 2000) * 1e-5) * NP[c.ET]
+        SP_IT: float = max(0.0, 0.0045 * (RG - 2000) * 1e-5) * NP[c.IT]
 
         # Maintenance labour
         ML: float = 1.79934 * SP_ET
