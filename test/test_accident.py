@@ -316,3 +316,23 @@ def test_validator_checks_severity_wpi_of_every_vehicle(vehicle):
     del broken["WPI"][vehicle]["fatal"]
     errors = ironclad_validator(copy.deepcopy(Input), suggestions, broken)["errors"]
     assert errors == [f"WPI Error: Missing medical cost index for severity 'fatal' of vehicle '{vehicle}'."]
+
+
+@pytest.mark.parametrize("multiplier, warned", [
+    (0, True), (0.5, True), (1, False), (1.77, False), (3, False), (3.5, True), (10, True),
+])
+def test_validator_warns_work_zone_multiplier_outside_usual_range(multiplier, warned):
+    # Work zones usually raise the crash rate; a very high value is likely a mistake.
+    # The warning does not state the upper limit, because no official document gives one
+    from fixed_inputs.Input import Input
+    from fixed_inputs.wpi import wpi
+    from three_ps_lcca_core.core.utils.input_validator import ironclad_validator
+    from three_ps_lcca_core.core.utils.list_suggestions import get_IRC_standard_suggestions
+
+    data = copy.deepcopy(Input)
+    data["traffic_and_road_data"]["road_and_detour"]["work_zone_multiplier"] = multiplier
+    report = ironclad_validator(data, get_IRC_standard_suggestions(), wpi)
+    work_zone_warnings = [w for w in report["warnings"] if w.startswith("work_zone_multiplier")]
+    assert report["errors"] == []
+    assert len(work_zone_warnings) == (1 if warned else 0)
+    assert not any("3" in w for w in work_zone_warnings)

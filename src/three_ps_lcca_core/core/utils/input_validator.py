@@ -3,6 +3,8 @@ from ..road_user_cost.carriage_width_info.carriagewayStandards import (
 )
 
 MAX_OCCURRENCES = 10_000
+# Above the FHWA work zone values (1.2 to 1.9) with a margin; not from an official document
+WORK_ZONE_MULTIPLIER_HIGH = 3
 
 
 def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
@@ -126,6 +128,22 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
         report["errors"].append(
             f"Geometry Error: '{add_in['alternate_road_lane_type']}' "
             f"is not valid. Expected one of {valid_lane_codes}."
+        )
+
+    # --------------------------------------------------
+    # 1b. Work zone multiplier (crash rate multiplier)
+    # A work zone usually increases the crash rate (FHWA-HOP-12-005 gives 1.2 to 1.9).
+    # No official document gives an upper limit, so the message does not state one.
+    # --------------------------------------------------
+
+    work_zone_multiplier = add_in["work_zone_multiplier"]
+    if work_zone_multiplier < 1:
+        report["warnings"].append(
+            "work_zone_multiplier is less than 1, so the work zone decreases the accident cost."
+        )
+    if work_zone_multiplier > WORK_ZONE_MULTIPLIER_HIGH:
+        report["warnings"].append(
+            "work_zone_multiplier is unusually high. Make sure that the value is correct."
         )
 
     # --------------------------------------------------

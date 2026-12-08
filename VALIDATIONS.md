@@ -159,7 +159,7 @@ Eight vehicle types are always required. Each has the same fields:
 | `additional_reroute_distance_km` | Additional Reroute Distance | `float` | km | >= 0 | Extra distance users travel due to detour |
 | `additional_travel_time_min` | Additional Travel Time | `float` | minutes | >= 0 | Extra travel time per trip due to detour |
 | `crash_rate_accidents_per_million_road_km_per_day` | Crash Rate | `float` | accidents/million road-km/day | >= 0 | Daily crash rate per million road-km (traffic volume already included) |
-| `work_zone_multiplier` | Work Zone Multiplier | `float` | — | 0 to 1 (inclusive) | Scales crash rate for work zone conditions |
+| `work_zone_multiplier` | Work Zone Multiplier | `float` | — | >= 0 (warning below 1 and above 3; the message does not state 3) | Crash rate multiplier for work zone conditions (FHWA crash modification factor; typical 1.2 to 1.9) |
 | `hourly_capacity` | Hourly Capacity | `int` | PCU/hour | > 0 | Auto-filled from IRC standard; GUI should show info note if user changes it |
 | `peak_hour_traffic_fraction_per_hour` | Peak Hour Distribution | `list[float]` | — | Each value in (0, 1]; sum of list <= 1.0; at most 24 entries; if exactly 24 entries, sum must equal 1.0; empty list is valid | Each entry = fraction of daily traffic in that peak hour; empty list = no peak hours defined |
 | `force_free_flow_off_peak` | Force Free Flow (Off-Peak) | `bool` | — | `True` or `False` | If `True`, off-peak congestion is ignored (V/C treated as 0) |
@@ -392,6 +392,7 @@ Enforced in `core/utils/input_validator.py` — runs after structural validation
 | `traffic_and_road_data` present but `use_global = True` | Warning | Show notice; allow submission |
 | `alternate_road_lane_type` must be a valid IRC code | Error | Dropdown enforces this automatically |
 | `hourly_capacity` differs from IRC standard | Info | Show info note next to field |
+| `work_zone_multiplier` below 1 or above 3 (limit not shown to the user) | Warning | Show notice; allow submission |
 | All 8 vehicle types must be present in `vehicle_data` | Error | GUI always renders all 8 rows |
 | Unknown vehicle type in `vehicle_data` | Warning | Show notice |
 | WPI `medical_cost` must have `fatal`, `major`, `minor` keys | Error | Block submission |

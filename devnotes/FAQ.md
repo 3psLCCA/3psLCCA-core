@@ -18,7 +18,7 @@ Copied from the web app's `dev_notes/engine_input_questions.md` and `engine_inpu
 > - G6: the discount rate behaves as a nominal rate.
 > - C7: scrap value is reported as a positive number.
 > - T17: the crash rate is not per vehicle-km and ignores traffic volume.
-> - T18: `work_zone_multiplier` can only reduce accidents.
+> - T18: `work_zone_multiplier` is a crash rate multiplier (>= 0, warning below 1 and above 3).
 
 ---
 
@@ -37,7 +37,7 @@ Copied from the web app's `dev_notes/engine_input_questions.md` and `engine_inpu
   So 0.5 means 0.5 %.
 - These are fractions (0-1), not divided by 100:
   - `investment_ratio`: `stage:162-168`, validated 0-1 at `input:26-27`
-  - `work_zone_multiplier`: `ruc/accident_cost/core.py:33-35`, validated 0-1 at `input:165-166`
+  - `work_zone_multiplier`: `ruc/accident_cost/core.py:33-35`, validated >= 0 in `input.py`; warning below 1 and above 3 in `input_validator.py`
   - each `peak_hour_traffic_percent_per_hour` entry: `ruc/congestion/core.py:60`, validated in (0, 1] at `input:171-176` (despite "percent" in the key)
 
 **Q — X2.** Which year is "year 0": the start of construction, the end of construction, or the year of construction (`year_of_construction`, which isn't passed to the engine at all)?
@@ -89,7 +89,7 @@ Copied from the web app's `dev_notes/engine_input_questions.md` and `engine_inpu
    - General: `"service_life_years must be > 0"`, `"analysis_period_years must be > 0"`, `"investment_ratio must be between 0 and 1"`, `"Rates cannot be negative"`, `"currency_conversion must be > 0"`, `"construction_period_months must be > 0"`, `"working_days_per_month cannot exceed days_per_month"`, `"construction_period_months cannot exceed the total analysis period"` (`input:20-56`).
    - Vehicles: `"Vehicle accident percentages must sum to 100"` (±0.1, only if total ADT > 0), `"hcv requires pwr value when vehicles_per_day > 0"` (`input:91-119`).
    - Severity: `"Accident severity must sum to 100. Got …"` (±1e-6; all zeros is allowed) (`input:128-133`).
-   - Additional inputs: values ≥ 0, roughness > 0, work zone 0-1, capacity > 0, each peak entry in (0, 1], peak sum ≤ 1 (`input:150-176`).
+   - Additional inputs: values ≥ 0, roughness > 0, work zone >= 0, capacity > 0, each peak entry in (0, 1], peak sum ≤ 1 (`input:150-176`).
    - Maintenance: percentages ≥ 0, intervals and durations > 0 (`input:190-289`).
    - WPI: every value numeric and > 0; `year` an integer > 0; all 8 vehicles present (`inputs/wpi.py:30-77`).
 2. **Ecosystem check** (`core/utils/input_validator.py:233-371`) collects messages and raises `ValueError("Input validation failed with errors:\n[...]")` (`main:91-94`). Errors: missing traffic block (`:272`), invalid carriageway code (`:297`), missing vehicle type (`:332`), missing WPI (`:349`), missing WPI severity key (`:360`) or vehicle (`:366-369`). Warnings: global mode with a traffic block (`:261`), unknown vehicle (`:339`). Info: capacity differs from the standard (`:310`).
@@ -697,7 +697,7 @@ total_daily_accidents = crash_rate * work_zone_multiplier * additional_reroute_d
 
 **Q — T18.** `work_zone_multiplier`: what does it multiply — accident rate, capacity, speed? Is the 0-1 range right, or can it be above 1?
 
-**T18. It multiplies the crash rate only** (`ruc/accident_cost/core.py:33-35`). It is validated to 0-1 (`input:165-166`), so it can only *reduce* accidents ⚠, contrary to the GUI's "higher accident risk". It does not affect delays or capacity.
+**T18. It multiplies the crash rate only** (`ruc/accident_cost/core.py`). It does not affect delays or capacity. It is a crash modification factor (FHWA-HOP-12-005, Section 2.4.1: typical work zone values 1.2 to 1.9); IRC SP 30:2019 gives no value. The input must be >= 0, and the validator warns when it is below 1 or above 3. No official document gives an upper limit, so the warning does not state 3.
 
 **Q — T19.** `peak_hour_traffic_percent_per_hour`: percent (8) or fraction (0.08)? The key says percent; the web code comment says fractions. Which does the engine expect?
 

@@ -188,8 +188,10 @@ class AdditionalInputs:
         if self.road_roughness_mm_per_km <= 0:
             raise ValueError("road_roughness_mm_per_km must be > 0")
 
-        if not (0 <= self.work_zone_multiplier <= 1):
-            raise ValueError("work_zone_multiplier must be between 0 and 1")
+        # A crash rate multiplier (FHWA crash modification factor): work zones usually raise it above 1.
+        # 'not x >= 0' (not 'x < 0') so a NaN value is rejected too. The validator warns below 1 and when the value is very high.
+        if not self.work_zone_multiplier >= 0:
+            raise ValueError("work_zone_multiplier must be >= 0")
 
         if self.hourly_capacity <= 0:
             raise ValueError("hourly_capacity must be positive")
