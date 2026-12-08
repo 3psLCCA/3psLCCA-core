@@ -17,11 +17,15 @@ def calculate_road_user_costs(traffic_input, wpi, reports=None):
     If 'reports' is a dict, the report pages are added to it by name (e.g. "voc_calc_report").
     """
     report = reports is not None
-    # Get additional reroute distance in km
-    additional_rerouting_distance_km = traffic_input["road_and_detour"]["additional_reroute_distance_km"]
+    if traffic_input is None:
+        # InputMetaData.from_dict keeps no traffic block when all counts are 0: the same as ADT = 0
+        additional_rerouting_distance_km = 0.0
+        total_adt = 0
+    else:
+        additional_rerouting_distance_km = traffic_input["road_and_detour"]["additional_reroute_distance_km"]
+        total_adt = sum(v.get("vehicles_per_day", 0) for v in traffic_input["vehicle_data"].values())
 
     # Short-circuit: ADT = 0 means user opts out of all RUC → return zeros
-    total_adt = sum(v.get("vehicles_per_day", 0) for v in traffic_input["vehicle_data"].values())
     if total_adt == 0:
         return {
             "accident_cost": {

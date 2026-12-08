@@ -105,6 +105,9 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
         return report
 
     trd = input["traffic_and_road_data"]
+    # InputMetaData.from_dict keeps no traffic block when all counts are 0: the same as ADT = 0
+    if trd is None:
+        return report
     add_in = trd["road_and_detour"]
     veh_data = trd["vehicle_data"]
 

@@ -893,3 +893,17 @@ def test_debug_mode(base, muts, expect, kw, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     check(expect, build(base, muts), debug=True, **kw)
 
+
+def test_metadata_input_with_zero_traffic():
+    """InputMetaData keeps no traffic block when all counts are 0: it must give the same result as the dict."""
+    from three_ps_lcca_core.inputs.input import InputMetaData
+
+    data = copy.deepcopy(Input)
+    for vehicle in data["traffic_and_road_data"]["vehicle_data"].values():
+        vehicle["vehicles_per_day"] = 0
+    metadata = InputMetaData.from_dict(data)
+    assert metadata.traffic_and_road_data is None
+
+    from_metadata = run_full_lcc_analysis(metadata, wpi=WPI, report=False)
+    from_dict = run_full_lcc_analysis(data, wpi=WPI, report=False)
+    assert from_metadata == from_dict
