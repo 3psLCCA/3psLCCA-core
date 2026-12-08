@@ -22,7 +22,7 @@ Legend: 🔴 gives wrong numbers silently · 🟠 crash or validation gap · �
   - Road user cost uses **calendar days**: `Input_Steel!D12` (30, annotated "required for the RUC") → `LCC_calculations!D39 = D11*D13`, `Road_User_Cost_*!E24`. The engine already does this, so **no change to the RUC formulas**.
   - Working days (`Input_Steel!D11`) are used only for site-office electricity carbon (`Steel_Env_Cost_2!E37 = months × working days × 12 h`), which flows into initial carbon emissions (`LCC_calculations!J34`). In the engine that is the `initial_carbon_emissions_cost` the GUI passes in, so working days belong to the **GUI**, not the engine.
   - Remaining to do:
-    - [ ] Decide: drop `working_days_per_month` from the engine inputs (and from the validation, examples and VALIDATIONS.md), or keep it documented as informational/GUI-only.
+    - [x] Decide: drop `working_days_per_month` from the engine inputs (and from the validation, examples and VALIDATIONS.md), or keep it documented as informational/GUI-only. **Dropped** from the engine inputs, the validation, the examples and VALIDATIONS.md; the engine now rejects it, so the GUI must stop sending it.
     - [ ] Check that the GUI uses working days when it computes site-office electricity carbon for `initial_carbon_emissions_cost`.
     - [ ] Reword the "multiply by number of days" output note (item 6.1) to say calendar days (`days_per_month`).
 - [x] ❓ **Units of `crash_rate_accidents_per_million_km`.** ✅ **Answered (2026-10-28): accidents per million *road*-km per day** (user confirmed). The rate is already per day for the whole road, so it must not be multiplied by ADT or divided by 365. The current formula (engine and workbook) is correct. Item 1.1 closes as no change.

@@ -8,7 +8,6 @@ Input = {
         "investment_ratio": 0.5,
         "social_cost_of_carbon_per_tco2e": 7666.272,
         "construction_period_months": 0,  # was 18
-        "working_days_per_month": 26,
         "use_global_road_user_calculations": False,
     },
     "construction_costs": {

@@ -821,7 +821,7 @@ def test_duration_int_and_float_equivalent():
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf")])
 @pytest.mark.parametrize("make", [
-    lambda d: GeneralParameters(100, 150, 6.7, 5.15, 7.75, 0.5, 7666.272, d, 26, False),
+    lambda d: GeneralParameters(100, 150, 6.7, 5.15, 7.75, 0.5, 7666.272, d, False),
     lambda d: MajorRepair(10, 10, 20, d),
     lambda d: ReplacementCost(10, 25, d),
     lambda d: DemolitionDisposal(10, 10, d),

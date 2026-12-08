@@ -2,8 +2,6 @@ import math
 from dataclasses import dataclass, asdict, fields, is_dataclass
 from typing import Dict, List, Optional
 
-from ..constants import DAYS_PER_MONTH
-
 
 def check_numbers(obj):
     """Every numeric field of a dataclass (and each item of a numeric list) must be a
@@ -36,7 +34,6 @@ class GeneralParameters:
     # In detailed traffic mode road user cost is in INR, so send this in INR too.
     social_cost_of_carbon_per_tco2e: float
     construction_period_months: float
-    working_days_per_month: int
     use_global_road_user_calculations: bool
 
     def __post_init__(self):
@@ -63,12 +60,6 @@ class GeneralParameters:
 
         if self.construction_period_months < 0:
             raise ValueError("construction_period_months must be >= 0")
-
-        if self.working_days_per_month <= 0:
-            raise ValueError("working_days_per_month must be > 0")
-
-        if self.working_days_per_month > DAYS_PER_MONTH:
-            raise ValueError(f"working_days_per_month cannot exceed {DAYS_PER_MONTH:.4f} days")
 
         if self.construction_period_months > self.analysis_period_years * 12:
             raise ValueError("construction_period_months cannot exceed the total analysis period")

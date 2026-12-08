@@ -9,7 +9,6 @@ Input_global = {
         # INR per tonne CO2e (86.40 USD x 88.73 INR/USD); prices all kgCO2e in stage costs
         "social_cost_of_carbon_per_tco2e": 7666.272,
         "construction_period_months": 0,  # was 5.2
-        "working_days_per_month": 26,
         "use_global_road_user_calculations": True
     },
     "construction_costs": {

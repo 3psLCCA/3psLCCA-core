@@ -13,7 +13,7 @@ Copied from the web app's `dev_notes/engine_input_questions.md` and `engine_inpu
 - **Example years** use the defaults: service life (SL) 75, construction 5.2 months (0.433 yr), demolition 1 month. They come from running the engine's PWF functions, not from hand arithmetic.
 
 > **Read first.** Several answers show the engine doing something other than what its key names or the current GUI text say. They are marked **⚠**, and you should settle these with the engine owner before rewriting labels:
-> - X10/G26: `working_days_per_month` is unused by the engine. It is meant for the GUI's site-office electricity carbon estimate, which reaches the engine through `initial_carbon_emissions_cost` (see G26).
+> - X10/G26: `working_days_per_month` is no longer an engine input, and the engine rejects it. It is for the GUI's site-office electricity carbon estimate, which reaches the engine through `initial_carbon_emissions_cost` (see G26).
 > - M1/M8: the `_per_year` percentages are charged once per interval, not every year.
 > - G6: the discount rate behaves as a nominal rate.
 > - C7: scrap value is reported as a positive number.
@@ -86,7 +86,7 @@ Copied from the web app's `dev_notes/engine_input_questions.md` and `engine_inpu
 
 **X9. Validation.** Validation runs in two layers.
 1. **Dataclasses** (`input`, `inputs/input_global.py`, `inputs/wpi.py`) raise `ValueError`/`TypeError`/`KeyError` with the messages below, and the first failure stops the run.
-   - General: `"service_life_years must be > 0"`, `"analysis_period_years must be > 0"`, `"investment_ratio must be between 0 and 1"`, `"Rates cannot be negative"`, `"currency_conversion must be > 0"`, `"construction_period_months must be > 0"`, `"working_days_per_month cannot exceed days_per_month"`, `"construction_period_months cannot exceed the total analysis period"` (`input:20-56`).
+   - General: `"service_life_years must be > 0"`, `"analysis_period_years must be > 0"`, `"investment_ratio must be between 0 and 1"`, `"Rates cannot be negative"`, `"currency_conversion must be > 0"`, `"construction_period_months must be > 0"`, `"construction_period_months cannot exceed the total analysis period"` (`input:20-56`).
    - Vehicles: `"Vehicle accident percentages must sum to 100"` (±0.1, only if total ADT > 0), `"hcv requires pwr value when vehicles_per_day > 0"` (`input:91-119`).
    - Severity: `"Accident severity must sum to 100. Got …"` (±1e-6; all zeros is allowed) (`input:128-133`).
    - Additional inputs: values ≥ 0, roughness > 0, work zone >= 0, capacity > 0, each peak entry in (0, 1], peak sum ≤ 1 (`input:150-176`).
@@ -99,7 +99,6 @@ Copied from the web app's `dev_notes/engine_input_questions.md` and `engine_inpu
 **Q — X10.** Which inputs does the engine read but never use in any result?
 
 **X10. Read but never used.** ⚠
-- `general_parameters.working_days_per_month`: validated only (`input:46-47, 52-53`), never read by a calculation. It is meant for the GUI's site-office carbon estimate (G26).
 - `WPI.year`: validated only (`inputs/wpi.py:55-58`).
 - WPI `d_buses.*` except `vot_cost`: VOC and accident look up `o_buses` instead (`ruc/vehicle_operation_cost/utils/c_wpi_adjustment.py:15`, `ruc/accident_cost/core.py:74`); only VOT reads `d_buses` (`ruc/value_of_time/main.py:45`).
 - WPI `fatal`/`major`/`minor` of every vehicle except the first in the dict (`ruc/accident_cost/core.py:50`).
@@ -256,7 +255,7 @@ Here `interest_rate = interest_rate_percent/100` and `time_for_construction_year
 
 **Q — G26.** What is `working_days_per_month` used for? Which results change with it?
 
-**G26. Not used by any engine calculation.** Validated only (`input:46-47, 52-53`); changing it does not change any result.
+**G26. Not an engine input.** No engine calculation used it, so it was removed from `general_parameters`. An input that still has it is rejected (`TypeError: GeneralParameters.__init__() got an unexpected keyword argument 'working_days_per_month'`).
 
 **Intended use (outside the engine).** Working days belong to the on-site carbon estimate for construction, i.e. site-office electricity:
 
@@ -266,7 +265,7 @@ site-office kgCO2e = hours × site-office power (kW) × grid emission factor (kg
 ```
 
 - That carbon is part of the initial carbon emissions, which reach the engine already priced as `initial_carbon_emissions_cost` in `construction_costs`.
-- So the GUI uses working days when it builds that figure; the engine doesn't need them.
+- So the GUI uses working days when it builds that figure, and does not send them to the engine.
 - Road user cost is counted in calendar days (`days_per_month`), not working days (G27, G28).
 
 **For the GUI label:** "Working days per month: used to estimate site-office electricity carbon during construction. Not used for road user cost."
@@ -295,7 +294,7 @@ The GUI text "days per month the traffic is affected" matches this. These are ca
 
 **Q — G29.** Can `working_days_per_month` be more than `days_per_month`? Does the engine check?
 
-**G29. No.** `"working_days_per_month cannot exceed days_per_month"` (`input:52-53`).
+**G29. Not applicable.** The engine no longer has `working_days_per_month` (G26). The GUI must do this check itself.
 
 ### Global mode
 

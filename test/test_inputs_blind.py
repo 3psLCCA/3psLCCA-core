@@ -317,7 +317,8 @@ def test_day_constants():
 
 
 @pytest.mark.parametrize("old_key,val", [("days_per_month", 30), ("currency_conversion", 88.73),
-                                         ("social_cost_of_carbon_per_mtco2e", 86.4)])
+                                         ("social_cost_of_carbon_per_mtco2e", 86.4),
+                                         ("working_days_per_month", 26)])
 def test_removed_general_fields_rejected(old_key, val):
     check(RAISE, build("L", [(GP + (old_key,), val)]))
 
@@ -384,19 +385,12 @@ GP_VALUES = [
     # 0 allowed: a study of maintenance and repairs only
     case("construction-0", "L", [(GP + ("construction_period_months",), 0)], OK),
     case("construction-neg", "G", [(GP + ("construction_period_months",), -3)], RAISE),
-    case("working_days-0", "L", [(GP + ("working_days_per_month",), 0)], RAISE),
-    case("working_days-neg", "G", [(GP + ("working_days_per_month",), -26)], RAISE),
-    # ASSUMPTION: more working days than days in a month is invalid
-    case("working_days-gt-days_per_month", "L", [(GP + ("working_days_per_month",), 31)], RAISE),
-    case("working_days-eq-DAYS_PER_MONTH", "G", [(GP + ("working_days_per_month",), DAYS_PER_MONTH)], OK),
-    case("working_days-just-over-DAYS_PER_MONTH", "L", [(GP + ("working_days_per_month",), DAYS_PER_MONTH + 1e-6)], RAISE),
     case("scc-0", "L", [(GP + ("social_cost_of_carbon_per_tco2e",), 0)], OK),
     case("scc-neg", "G", [(GP + ("social_cost_of_carbon_per_tco2e",), -7666.272)], RAISE),
     case("scc-tiny", "G", [(GP + ("social_cost_of_carbon_per_tco2e",), 1e-12)], OK),
     case("scc-str", "L", [(GP + ("social_cost_of_carbon_per_tco2e",), "7666")], RAISE),
     case("scc-old-name-only", "L", [(GP + ("social_cost_of_carbon_per_tco2e",), DEL),
                                     (GP + ("social_cost_of_carbon_per_mtco2e",), 86.4)], RAISE),
-    case("working_days-float", "G", [(GP + ("working_days_per_month",), 25.5)], OK),
     # rates
     case("discount-eq-inflation", "L", [(GP + ("discount_rate_percent",), 5.15)], OK),
     case("discount-eq-inflation-G", "G", [(GP + ("inflation_rate_percent",), 6.7)], OK),
@@ -898,3 +892,4 @@ DEBUG = [
 def test_debug_mode(base, muts, expect, kw, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     check(expect, build(base, muts), debug=True, **kw)
+
