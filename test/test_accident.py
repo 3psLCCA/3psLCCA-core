@@ -74,38 +74,40 @@ def expected(crash_rate=2000.0, wz=1.5, dist=2.0, shares=SHARES, severity=SEVERI
 def test_result_matches_hand_computation(crash_rate, wz, dist):
     out = accident_cost(traffic_input(crash_rate, wz, dist), WPI)
     acc, human, damage = expected(crash_rate, wz, dist)
-    assert out["calculated_total_daily_accidents"] == round(acc, 8)
-    assert out["human_cost_INR_per_day"] == pytest.approx(round(sum(human.values()), 2), abs=0.01)
-    assert out["vehicle_damage_cost_INR_per_day"] == pytest.approx(round(sum(damage.values()), 2), abs=0.01)
+    # Not rounded: the report rounds for display, the result keeps full precision
+    assert out["calculated_total_daily_accidents"] == pytest.approx(acc, rel=1e-12)
+    assert out["human_cost_INR_per_day"] == pytest.approx(sum(human.values()), rel=1e-12)
+    assert out["vehicle_damage_cost_INR_per_day"] == pytest.approx(sum(damage.values()), rel=1e-12)
     assert out["total_accident_cost_INR_per_day"] == pytest.approx(
-        round(sum(human.values()) + sum(damage.values()), 2), abs=0.01)
+        sum(human.values()) + sum(damage.values()), rel=1e-12)
     for s, p in SEVERITY.items():
-        assert out["accident_severity_distribution_counts"][s.removesuffix("_percent")] == round(acc * p / 100, 8)
+        assert out["accident_severity_distribution_counts"][s.removesuffix("_percent")] == pytest.approx(
+            acc * p / 100, rel=1e-12)
 
 
 def test_literal_example():
     # 2000 x 1.5 x 2 / 1e6 = 0.006 accidents/day
     # human: 0.0018*46680*1.25 + 0.003*432651*1.15 + 0.0012*1325049*1.05 = 105.03 + 1492.64595 + 1669.56174
     # damage: 0.006 x (0.20*40088*1.1 + 0.10*40088*1.2 + 0.40*11651*1.3 + 0.10*116585*1.4
-    #                  + 0.08*120494*1.5 + 0.02*205483*1.6 + 0.10*120494*1.7) = 465.17
+    #                  + 0.08*120494*1.5 + 0.02*205483*1.6 + 0.10*120494*1.7) = 465.174336
     # (ordinary + deluxe buses = 10%, both at the ordinary bus cost and WPI)
     out = accident_cost(traffic_input(), WPI)
-    assert out["calculated_total_daily_accidents"] == 0.006
-    assert out["human_cost_INR_per_day"] == 3267.24
-    assert out["vehicle_damage_cost_INR_per_day"] == 465.17
-    assert out["total_accident_cost_INR_per_day"] == 3732.41
+    assert out["calculated_total_daily_accidents"] == pytest.approx(0.006)
+    assert out["human_cost_INR_per_day"] == pytest.approx(3267.23769)
+    assert out["vehicle_damage_cost_INR_per_day"] == pytest.approx(465.174336)
+    assert out["total_accident_cost_INR_per_day"] == pytest.approx(3732.412026)
 
 
 def test_deluxe_buses_use_ordinary_bus_cost_and_wpi():
     shares = {"deluxe_buses": 100.0}
     out = accident_cost(traffic_input(shares=shares), WPI)
-    assert out["vehicle_damage_cost_INR_per_day"] == round(0.006 * 116585 * 1.40, 2)
+    assert out["vehicle_damage_cost_INR_per_day"] == pytest.approx(0.006 * 116585 * 1.40)
 
 
 def test_missing_share_counts_as_zero():
     shares = {"hcv": 100.0}  # every other vehicle has no accident_share_percent key
     out = accident_cost(traffic_input(shares=shares), WPI)
-    assert out["vehicle_damage_cost_INR_per_day"] == round(0.006 * 120494 * 1.70, 2)
+    assert out["vehicle_damage_cost_INR_per_day"] == pytest.approx(0.006 * 120494 * 1.70)
 
 
 def test_zero_crash_rate_gives_zero():
@@ -213,7 +215,7 @@ def test_tables_match_template_layout(tables):
 def test_severity_wpi_comes_from_first_wpi_entry():
     severity = {"fatal_percent": 100.0, "major_percent": 0.0, "minor_percent": 0.0}
     out = accident_cost(traffic_input(severity=severity), WPI)
-    assert out["human_cost_INR_per_day"] == round(0.006 * 1325049 * 1.05, 2)
+    assert out["human_cost_INR_per_day"] == pytest.approx(0.006 * 1325049 * 1.05)
 
 
 # ---------------------------------------------------------------------------
@@ -234,11 +236,12 @@ def test_road_user_cost_returns_accident_report(example):
     (row,) = data["tables"]["final_accident_cost_per_day"]["rows"]
     ac = res["accident_cost"]
     assert ac == accident_cost(copy.deepcopy(ti), wpi)
-    assert row["Total_Accident_Cost_INR_per_day"] == ac["total_accident_cost_INR_per_day"]
-    assert row["Human_Cost_INR_per_day"] == ac["human_cost_INR_per_day"]
-    assert row["Vehicle_Damage_Cost_INR_per_day"] == ac["vehicle_damage_cost_INR_per_day"]
+    # The report rounds to 2 decimals; the result is not rounded
+    assert row["Total_Accident_Cost_INR_per_day"] == round(ac["total_accident_cost_INR_per_day"], 2)
+    assert row["Human_Cost_INR_per_day"] == round(ac["human_cost_INR_per_day"], 2)
+    assert row["Vehicle_Damage_Cost_INR_per_day"] == round(ac["vehicle_damage_cost_INR_per_day"], 2)
     # example: 3385.23 x 1.0 x 0.175 / 1e6
-    assert ac["calculated_total_daily_accidents"] == round(3385.23 * 0.175 / 1e6, 8)
+    assert ac["calculated_total_daily_accidents"] == pytest.approx(3385.23 * 0.175 / 1e6, rel=1e-12)
 
 
 def test_road_user_cost_writes_no_files(example, tmp_path, monkeypatch):

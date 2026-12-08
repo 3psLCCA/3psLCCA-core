@@ -669,7 +669,7 @@ def expected_pcu(vt, share_pct):
         pcu = p5 + (p10 - p5) * (share_pct - 5) / 5
     else:
         pcu = p10
-    return round(pcu, 2)
+    return pcu
 
 
 @pytest.mark.parametrize("vt", list(PCU_TABLE))
@@ -688,7 +688,7 @@ def test_pcu_branches(vt, share_pct, branch):
     elif branch in ("at10", "above10"):
         assert out["pcu_values"][vt] == p10
     else:
-        assert out["pcu_values"][vt] == pytest.approx(round(p5 + (p10 - p5) * (share_pct - 5) / 5, 2))
+        assert out["pcu_values"][vt] == pytest.approx(p5 + (p10 - p5) * (share_pct - 5) / 5)
 
 
 def test_pcu_interpolation_literal_and_totals():
@@ -701,17 +701,17 @@ def test_pcu_interpolation_literal_and_totals():
     assert out["pcu_values"] == {"small_cars": 1.0, "hcv": pytest.approx(2.5), "two_wheelers": 0.75}
     # daily PCU = 800*1 + 60*2.5 + 140*0.75 = 800 + 150 + 105 = 1055
     assert out["total_daily_pcu"] == pytest.approx(1055.0)
-    assert out["total_pcu_per_hour"] == pytest.approx(round(1055 / 24, 2))
+    assert out["total_pcu_per_hour"] == pytest.approx(1055 / 24)
     rows = {r["Vehicle"]: r for r in tables["pcu"]["rows"]}
     assert rows["hcv"]["Share_Pct"] == pytest.approx(6.0)
     assert rows["hcv"]["Daily_PCU"] == pytest.approx(150.0)
     assert rows["Total"]["ADT"] == 1000 and rows["Total"]["Daily_PCU"] == pytest.approx(1055.0)
 
 
-def test_pcu_factor_rounded_to_two_decimals():
-    # lcv 73 / 1000 = 7.3% -> 1.4 + 0.6 * 2.3 / 5 = 1.676 -> 1.68
+def test_pcu_factor_not_rounded():
+    # lcv 73 / 1000 = 7.3% -> 1.4 + 0.6 * 2.3 / 5 = 1.676 (not rounded to 1.68)
     data = {"lcv": {"vehicles_per_day": 73}, "small_cars": {"vehicles_per_day": 927}}
-    assert calculate_total_pcu(data)["pcu_values"]["lcv"] == 1.68
+    assert calculate_total_pcu(data)["pcu_values"]["lcv"] == pytest.approx(1.676)
 
 
 def test_pcu_zero_traffic_and_unknown_vehicle():
@@ -874,7 +874,7 @@ def congestion_input(peak=(0.12, 0.08), capacity=200, free_flow=False, lane="2L"
 def expected_adjusted_costs(a, adt, peak, capacity, lane_cls, free_flow):
     """Independent restatement of Step 3 / Step 4."""
     total = sum(adt.values())
-    daily_pcu = round(sum(n * expected_pcu(vt, n / total * 100) for vt, n in adt.items()), 2)
+    daily_pcu = sum(n * expected_pcu(vt, n / total * 100) for vt, n in adt.items())
     states = [(daily_pcu * s, s, True) for s in peak]
     off_hrs = 24 - len(peak)
     if off_hrs > 0:
@@ -1016,9 +1016,10 @@ def test_adjusted_costs_skips_zero_adt_and_missing_base():
     res = calculate_total_adjusted_costs(A_SYNTH, congestion_input(adt=adt), tables=tables)
     vehicles = {r["Vehicle"] for r in tables["congestion_states_and_voc"]["rows"]}
     assert vehicles == {"small_cars", "two_wheelers", "deluxe_buses"}
-    # total 950: mcv 5.263% -> 2.2 + 1.5*0.263/5 = 2.28 (rounded); daily PCU includes 50*2.28
+    # total 950: mcv 5.263% -> 2.2 + 1.5 * (50/950*100 - 5) / 5 (not rounded); daily PCU includes it
+    mcv_pcu = 2.2 + 1.5 * (50 / 950 * 100 - 5) / 5
     assert tables["pcu"]["rows"][-1]["Daily_PCU"] == pytest.approx(
-        600 * 1.0 + 200 * 0.75 + 100 * 3.7 + 50 * 2.28)
+        600 * 1.0 + 200 * 0.75 + 100 * 3.7 + 50 * mcv_pcu, abs=0.005)
     e = expected_adjusted_costs(A_SYNTH, adt, (0.12, 0.08), 200, "2L", False)
     assert res["distance_total"]["ET"] == pytest.approx(e["d_et"], **APPROX)
     assert res["time_total"]["IT"] == pytest.approx(e["t_it"], **APPROX)
@@ -1331,8 +1332,9 @@ def ruc_parts(voc_et, vot, acc):
 def test_daily_ruc_uses_voc_et_times_distance():
     # 1000 Rs/km x 2.5 km + 300 + 200 = 3000 (IT is ignored)
     assert calculate_total_ruc_per_day(ruc_parts(1000.0, 300.0, 200.0), 2.5)["total_daily_ruc"] == 3000.0
-    # rounded to 3 dp: 1234.56789 x 0.175 = 216.04938... -> 216.049
-    assert calculate_total_ruc_per_day(ruc_parts(1234.56789, 0.0, 0.0), 0.175)["total_daily_ruc"] == 216.049
+    # not rounded: 1234.56789 x 0.175 = 216.04938075
+    assert calculate_total_ruc_per_day(ruc_parts(1234.56789, 0.0, 0.0), 0.175)["total_daily_ruc"] == pytest.approx(
+        216.04938075)
     # zero distance -> VOC contributes nothing
     assert calculate_total_ruc_per_day(ruc_parts(1e6, 10.0, 5.0), 0.0)["total_daily_ruc"] == 15.0
 
@@ -1356,7 +1358,7 @@ def test_road_user_costs_voc_part_end_to_end(tmp_path, monkeypatch):
     dist = ti["road_and_detour"]["additional_reroute_distance_km"]
     expected = (voc["total"]["ET"] * dist + res["value_of_time"]["total_Cost"]
                 + res["accident_cost"]["total_accident_cost_INR_per_day"])
-    assert res["total_daily_ruc"] == pytest.approx(round(expected, 3), abs=1e-9)
+    assert res["total_daily_ruc"] == pytest.approx(expected, rel=1e-12)
     assert list(tmp_path.iterdir()) == []
 
 

@@ -45,7 +45,7 @@ def accident_cost(traffic_input, wpi, tables=None):
     for key, weight in severity_dist_percent.items():
         severity = key.removesuffix("_percent")  # input minor_percent -> table key minor
         severity_count = total_daily_accidents * weight / 100
-        calculated_severity_counts[severity] = round(severity_count, 8)
+        calculated_severity_counts[severity] = severity_count
 
         base_cost = human_cost_table[severity]
         wpi_factor = next(iter(wpi["WPI"].values()))[severity]
@@ -88,10 +88,10 @@ def accident_cost(traffic_input, wpi, tables=None):
     total_cost = human_cost + vehicle_damage_cost
 
     result = {
-        "total_accident_cost_INR_per_day": round(total_cost, 2),
-        "human_cost_INR_per_day": round(human_cost, 2),
-        "vehicle_damage_cost_INR_per_day": round(vehicle_damage_cost, 2),
-        "calculated_total_daily_accidents": round(total_daily_accidents, 8),
+        "total_accident_cost_INR_per_day": total_cost,
+        "human_cost_INR_per_day": human_cost,
+        "vehicle_damage_cost_INR_per_day": vehicle_damage_cost,
+        "calculated_total_daily_accidents": total_daily_accidents,
         "accident_severity_distribution_counts": calculated_severity_counts
     }
 

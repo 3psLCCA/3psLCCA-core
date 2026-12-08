@@ -23,5 +23,5 @@ def calculate_total_ruc_per_day(
         + accident_daily
     )
 
-    road_user_cost["total_daily_ruc"] = round(daily_ruc, 3)
+    road_user_cost["total_daily_ruc"] = daily_ruc
     return road_user_cost

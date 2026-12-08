@@ -68,7 +68,6 @@ def calculate_total_pcu(vehicle_data, tables=None):
             pcu = pcu_5 + (pcu_10 - pcu_5) * (percent - 5) / (10 - 5)
         else:  # >=10%
             pcu = pcu_10
-        pcu = round(pcu, 2)
         pcu_values[vt] = pcu
 
     # 4️⃣ Compute total daily PCU
@@ -80,9 +79,6 @@ def calculate_total_pcu(vehicle_data, tables=None):
     # 5️⃣ Compute PCU per hour (assuming uniform distribution over 24 hours)
     total_pcu_per_hour = total_daily_pcu / 24
 
-    # Round results
-    total_daily_pcu = round(total_daily_pcu, 2)
-    total_pcu_per_hour = round(total_pcu_per_hour, 2)
 
     result = {
         "pcu_values": pcu_values,
