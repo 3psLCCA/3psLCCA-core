@@ -4,7 +4,6 @@ requires = [
     "setuptools_scm >= 8.0" # required for PEP 621 support - manages the version number based on git tags.
 ]
 build-backend = "setuptools.build_meta" # Use setuptools as the engine to build this package.
-include-package-data = true # This ensures that non-code files specified in MANIFEST.in are included in the package distribution.
 
 [tool.setuptools.packages.find]
 namespaces = true
@@ -27,3 +26,8 @@ license = {file = "LICENSE"}
 keywords = ["steel design", "life cycle analysis", "engineering"]
 
 [project.scripts]
+
+[tool.setuptools_scm]
+# Release tags look like v1.4.0; the version is the part after the "v"
+tag_regex = "^v(?P<version>[0-9].*)$"
+version_file = "src/three_ps_lcca_core/_version.py"
