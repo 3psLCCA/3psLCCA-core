@@ -32,13 +32,16 @@ VEHICLES = ["small_cars", "big_cars", "two_wheelers", "ordinary_buses", "deluxe_
 # Distinct factors per vehicle so a wrong lookup changes the answer.
 DAMAGE_WPI = {"small_cars": 1.10, "big_cars": 1.20, "two_wheelers": 1.30, "ordinary_buses": 1.40,
               "deluxe_buses": 9.99, "lcv": 1.50, "mcv": 1.60, "hcv": 1.70}
-# Severity WPI is read from the first WPI entry (the one the input validator checks);
-# the other entries get different values so reading any other entry changes the answer.
+# Severity WPI of a vehicle = SEVERITY_WPI x its scale. The scales are different, so reading
+# one row only (or a plain average, 9/8) changes the answer. Weighted by SHARES they average to 1.0:
+# 0.20*0.5 + 0.10*1.5 + 0.40*1.0 + 0.05*2.0 + 0.05*1.0 + 0.08*1.0 + 0.02*1.0 + 0.10*1.0 = 1.0
 SEVERITY_WPI = {"fatal": 1.05, "major": 1.15, "minor": 1.25}
+SEVERITY_SCALE = {"small_cars": 0.5, "big_cars": 1.5, "two_wheelers": 1.0, "ordinary_buses": 2.0,
+                  "deluxe_buses": 1.0, "lcv": 1.0, "mcv": 1.0, "hcv": 1.0}
 WPI = {"year": 2024, "WPI": {
     v: {"property_damage": DAMAGE_WPI[v],
-        **{k: x if i == 0 else 2 * x for k, x in SEVERITY_WPI.items()}}
-    for i, v in enumerate(VEHICLES)}}
+        **{k: x * SEVERITY_SCALE[v] for k, x in SEVERITY_WPI.items()}}
+    for v in VEHICLES}}
 
 SHARES = {"small_cars": 20.0, "big_cars": 10.0, "two_wheelers": 40.0, "ordinary_buses": 5.0,
           "deluxe_buses": 5.0, "lcv": 8.0, "mcv": 2.0, "hcv": 10.0}
@@ -56,9 +59,19 @@ def traffic_input(crash_rate=2000.0, wz=1.5, dist=2.0, shares=SHARES, severity=S
     }
 
 
+def expected_scale(shares):
+    # Severity WPI scale averaged over the vehicles, weighted by accident share (plain average if all are 0)
+    total = sum(shares.get(v, 0) for v in VEHICLES)
+    if total == 0:
+        return sum(SEVERITY_SCALE.values()) / len(VEHICLES)
+    return sum(shares.get(v, 0) * SEVERITY_SCALE[v] for v in VEHICLES) / total
+
+
 def expected(crash_rate=2000.0, wz=1.5, dist=2.0, shares=SHARES, severity=SEVERITY):
     acc = crash_rate * wz * dist / 1e6
-    human = {s.removesuffix("_percent"): acc * p / 100 * TABLE8[s.removesuffix("_percent")] * SEVERITY_WPI[s.removesuffix("_percent")]
+    scale = expected_scale(shares)
+    human = {s.removesuffix("_percent"): acc * p / 100 * TABLE8[s.removesuffix("_percent")]
+             * SEVERITY_WPI[s.removesuffix("_percent")] * scale
              for s, p in severity.items()}
     damage = {}
     for v in VEHICLES:
@@ -212,10 +225,37 @@ def test_tables_match_template_layout(tables):
         assert list(tables[name]["rows"][0]) == list(t["rows"][0])
 
 
-def test_severity_wpi_comes_from_first_wpi_entry():
-    severity = {"fatal_percent": 100.0, "major_percent": 0.0, "minor_percent": 0.0}
-    out = accident_cost(traffic_input(severity=severity), WPI)
-    assert out["human_cost_INR_per_day"] == pytest.approx(0.006 * 1325049 * 1.05)
+FATAL_ONLY = {"fatal_percent": 100.0, "major_percent": 0.0, "minor_percent": 0.0}
+
+
+def test_severity_wpi_is_weighted_by_accident_share():
+    # small cars 0.5 and ordinary buses 2.0, half each -> 1.25 (the first row alone gives 0.5)
+    shares = {"small_cars": 50.0, "ordinary_buses": 50.0}
+    out = accident_cost(traffic_input(shares=shares, severity=FATAL_ONLY), WPI)
+    assert out["human_cost_INR_per_day"] == pytest.approx(0.006 * 1325049 * 1.05 * 1.25)
+
+
+def test_severity_wpi_same_as_cost_added_per_vehicle():
+    # Weighted factor = human cost of each vehicle type with its own WPI, added up
+    out = accident_cost(traffic_input(severity=FATAL_ONLY), WPI)
+    per_vehicle = sum(0.006 * SHARES[v] / 100 * 1325049 * WPI["WPI"][v]["fatal"] for v in VEHICLES)
+    assert out["human_cost_INR_per_day"] == pytest.approx(per_vehicle)
+
+
+def test_severity_wpi_deluxe_buses_use_own_row():
+    # Damage uses the ordinary bus row for deluxe buses; the severity WPI uses the deluxe bus row (1.0, not 2.0)
+    out = accident_cost(traffic_input(shares={"deluxe_buses": 100.0}, severity=FATAL_ONLY), WPI)
+    assert out["human_cost_INR_per_day"] == pytest.approx(0.006 * 1325049 * 1.05 * 1.0)
+
+
+def test_severity_wpi_plain_average_when_no_shares():
+    # No accident shares: no division by zero, the plain average of the rows (9/8) is used
+    tables = {}
+    out = accident_cost(traffic_input(shares={}, severity=FATAL_ONLY), WPI, tables=tables)
+    assert out["human_cost_INR_per_day"] == pytest.approx(0.006 * 1325049 * 1.05 * 9 / 8)
+    assert out["vehicle_damage_cost_INR_per_day"] == 0
+    fatal_row = tables["human_cost_by_severity"]["rows"][0]
+    assert fatal_row["WPI_Factor"] == pytest.approx(round(1.05 * 9 / 8, 4), abs=1e-4)
 
 
 # ---------------------------------------------------------------------------
@@ -260,3 +300,19 @@ def test_road_user_cost_zero_adt_gives_zero_accident_cost(example):
     assert ac["human_cost_INR_per_day"] == 0
     assert ac["vehicle_damage_cost_INR_per_day"] == 0
     assert ac["calculated_total_daily_accidents"] == 0
+
+
+@pytest.mark.parametrize("vehicle", ["small_cars", "hcv"])
+def test_validator_checks_severity_wpi_of_every_vehicle(vehicle):
+    # Every row is used in the weighted factor, so a missing severity in any row is reported
+    from fixed_inputs.Input import Input
+    from fixed_inputs.wpi import wpi
+    from three_ps_lcca_core.core.utils.input_validator import ironclad_validator
+    from three_ps_lcca_core.core.utils.list_suggestions import get_IRC_standard_suggestions
+
+    suggestions = get_IRC_standard_suggestions()
+    assert ironclad_validator(copy.deepcopy(Input), suggestions, wpi)["errors"] == []
+    broken = copy.deepcopy(wpi)
+    del broken["WPI"][vehicle]["fatal"]
+    errors = ironclad_validator(copy.deepcopy(Input), suggestions, broken)["errors"]
+    assert errors == [f"WPI Error: Missing medical cost index for severity 'fatal' of vehicle '{vehicle}'."]

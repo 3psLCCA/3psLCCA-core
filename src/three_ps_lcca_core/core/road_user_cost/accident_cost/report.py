@@ -6,7 +6,7 @@ report_data() builds the report page (written to report/accident_calc_report.jso
 
 NOTES = {
     "inputs": "Exposure inputs for daily accident estimation. Total Daily Accidents = (Crash Rate × Work Zone Multiplier × Additional Reroute Distance) / 1,000,000. Base human injury costs and vehicle damage costs are taken from IRC SP 30:2019 Tables 8 & 9.",
-    "human_cost_by_severity": "Human accident cost by severity level (INR/day). Accident Count = Total Daily Accidents × (Severity % / 100). Adjusted Cost = Base Cost (Table 8) × WPI Factor for that severity. Total Human Cost = Accident Count × Adjusted Cost.",
+    "human_cost_by_severity": "Human accident cost by severity level (INR/day). Accident Count = Total Daily Accidents × (Severity % / 100). Adjusted Cost = Base Cost (Table 8) × WPI Factor for that severity. The WPI Factor is the average of the vehicle WPI rows for that severity, weighted by accident share (a plain average if all shares are 0). Total Human Cost = Accident Count × Adjusted Cost.",
     "vehicle_damage_by_vehicle": "Vehicle property damage cost by vehicle class (INR/day). Accident Count = Total Daily Accidents × (Accident Share % / 100); missing accident share defaults to 0%. Deluxe buses use ordinary bus damage rates. Adjusted Damage Cost = Base Damage Cost (Table 9) × Property Damage WPI Factor. Total Damage Cost = Accident Count × Adjusted Damage Cost.",
     "final_accident_cost_per_day": "Total daily Accident Cost (INR/day) = Human Cost (sum across severities) + Vehicle Damage Cost (sum across vehicle classes). This total is added directly into the daily Road User Cost.",
 }

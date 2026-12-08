@@ -182,13 +182,14 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
 
         wpi_block = wpi.get("WPI", {})
 
-        # Severity mapping — fatal/major/minor are per-vehicle keys, same across all
-        sample_vehicle = next(iter(wpi_block.values()), {})
-        for sev in ["fatal", "major", "minor"]:
-            if sev not in sample_vehicle:
-                report["errors"].append(
-                    f"WPI Error: Missing medical cost index for severity '{sev}'."
-                )
+        # Severity mapping — fatal/major/minor are per-vehicle keys and can differ by vehicle;
+        # the accident cost weights every row by accident share, so check every row
+        for vehicle_key, vehicle_wpi in wpi_block.items():
+            for sev in ["fatal", "major", "minor"]:
+                if sev not in vehicle_wpi:
+                    report["errors"].append(
+                        f"WPI Error: Missing medical cost index for severity '{sev}' of vehicle '{vehicle_key}'."
+                    )
 
         # Vehicle mapping — vehicle must exist as a top-level key in WPI block
         for code in veh_data.keys():

@@ -6,11 +6,29 @@ from ... import standard_keys as c
 from .report import table, inputs_rows, human_row, damage_row, final_rows
 
 
+def severity_wpi_factor(vehicle_data, wpi_table, severity):
+    """
+    WPI factor for one severity: the average of the vehicle WPI rows, weighted by accident share.
+    The same as the human cost of each vehicle type, added up. If all shares are 0, a plain average.
+    """
+    vehicle_keys = [v_key for v_key in vehicle_data if v_key in wpi_table]
+    assert vehicle_keys, "WPI has no row for any vehicle type in the traffic data"
+
+    shares = {v_key: vehicle_data[v_key].get("accident_share_percent", 0) for v_key in vehicle_keys}
+    share_total = sum(shares.values())
+    if share_total == 0:
+        return sum(wpi_table[v_key][severity] for v_key in vehicle_keys) / len(vehicle_keys)
+
+    weighted_sum = sum(shares[v_key] * wpi_table[v_key][severity] for v_key in vehicle_keys)
+    return weighted_sum / share_total
+
+
 def accident_cost(traffic_input, wpi, tables=None):
     """
     Calculates total accident cost (INR/day)
     - Uses exposure-based accident calculation
-    - Uses severity distribution for human cost
+    - Uses severity distribution for human cost, with the severity WPI of each vehicle
+      weighted by its accident share
     - Uses vehicle accident % distribution for vehicle damage cost
     If 'tables' is a dict, the report tables are added to it.
     """
@@ -48,7 +66,7 @@ def accident_cost(traffic_input, wpi, tables=None):
         calculated_severity_counts[severity] = severity_count
 
         base_cost = human_cost_table[severity]
-        wpi_factor = next(iter(wpi["WPI"].values()))[severity]
+        wpi_factor = severity_wpi_factor(vehicle_data, wpi["WPI"], severity)
         adjusted_cost = base_cost * wpi_factor
 
         total_sev_cost = severity_count * adjusted_cost
