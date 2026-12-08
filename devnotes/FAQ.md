@@ -749,6 +749,10 @@ total_daily_accidents = crash_rate * work_zone_multiplier * additional_reroute_d
 
 ---
 
+**Q — T25.** The 6-lane time congestion factor for LCV is the same formula as the 4-lane one. Is that a copy error in the engine?
+
+**T25. No, the engine follows the standard.** IRC:SP:30-2019 Table 10 prints the same LCV formula for four-lane and six-lane divided carriageways: `CF_T = 0.8441*(V/C)² + 0.4337*(V/C) + 0.99`. All other six-lane formulas in that row end in `+ 1`. This can be a printing error in the standard, but the engine keeps the printed value (`ruc/congestion/formulas.py`, `time_congestion_factors`, `L6`). All other coefficients of Table 10 and Table 11 in `formulas.py` agree with the standard.
+
 ## 6. WPI metadata
 
 **Q — W1.** What does the engine multiply with each WPI ratio? Which cost components?
