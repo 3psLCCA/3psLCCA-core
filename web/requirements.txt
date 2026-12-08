@@ -1,0 +1,4 @@
+# Tools for web/build.py only; the Python package itself has no dependencies.
+# BRYTHON_VERSION in web/build.py must match the brython version here.
+brython==3.15.1
+python-minifier==3.4.0
