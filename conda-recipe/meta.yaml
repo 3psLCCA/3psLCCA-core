@@ -1,43 +1,42 @@
-{% set name = "three-ps-lcca-core" %}
-{% set version = "1.0.0" %}
-{% set git_url = "https://github.com/swas02/3psLCCA-core.git" %}
-{% set branch = "main" %}
-{% set source_url = "https://github.com/swas02/3psLCCA-core/archive/refs/heads/{{ branch }}.zip" %}
-
+# The version comes from the git tag: the release workflow sets PKG_VERSION.
+# A local build without it gets 0.0.0.dev0, so an accidental upload is easy to see.
+{% set version = environ.get('PKG_VERSION', '0.0.0.dev0') %}
 
 package:
-  name: {{ name|lower }}
+  name: three-ps-lcca-core
   version: {{ version }}
 
 source:
-  # url: {{ source_url }}
-  # git_url: {{ git_url }}
-  # git_rev: {{ branch }}
-
   path: ..
 
 build:
-  number: 0
   noarch: python
-  script: - {{ PYTHON }} -m pip install . --no-deps -vv
+  number: 0
+  # The same value sets the conda version and the Python __version__
+  script: SETUPTOOLS_SCM_PRETEND_VERSION={{ version }} {{ PYTHON }} -m pip install . -vv --no-deps --no-build-isolation
 
 requirements:
-  build:
-    - python>=3.10
-    - setuptools
-    - pip
   host:
-    - setuptools
+    - python >=3.12
     - pip
-    - python>=3.12
+    - setuptools >=61
+    - setuptools-scm >=8
   run:
-    - python>=3.12
+    - python >=3.12
+
+test:
+  imports:
+    - three_ps_lcca_core
+  commands:
+    - pip check
+    - python -c "import three_ps_lcca_core as package; assert package.__version__ == '{{ version }}', package.__version__"
+  requires:
+    - pip
 
 about:
-  summary: A Python package for performing life cycle cost analysis (LCCA) on three primary steel design options: hot-rolled, cold-formed, and built-up steel sections. This package provides tools and functions to evaluate the economic performance of these steel design options over their entire life cycle, including initial costs, maintenance costs, and end-of-life costs. It is designed to assist engineers and decision-makers in selecting the most cost-effective steel design option for their projects.
-  keywords: steel design, life cycle analysis, engineering
+  home: https://osdag.fossee.in
+  summary: Life cycle cost analysis (LCCA) of bridges.
   license: LGPL-3.0-only
   license_family: LGPL
-  home: https://osdag.fossee.in
-  dev_url: https://github.com/swas02/3psLCCA-core
-  doc_url: https://github.com/swas02/3psLCCA-core
+  dev_url: https://github.com/3psLCCA/3psLCCA-core
+  doc_url: https://github.com/3psLCCA/3psLCCA-core
