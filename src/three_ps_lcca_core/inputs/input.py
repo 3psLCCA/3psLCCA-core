@@ -382,10 +382,11 @@ class InputMetaData:
         vehicle_data_raw = data.get('traffic_and_road_data', {}).get('vehicle_data', {})
         if not isinstance(vehicle_data_raw, dict) or not all(isinstance(v, dict) for v in vehicle_data_raw.values()):
             raise TypeError("traffic_and_road_data -> vehicle_data must map each vehicle code to a dict")
-        total_adt = sum(v.get('vehicles_per_day', 0) for v in vehicle_data_raw.values())
+        # Any non-zero count (not the total): +5 and -5 add up to 0 but must still be validated, and rejected.
+        # != 0 (not > 0) so a NaN or negative count is validated too
+        any_traffic = any(v.get('vehicles_per_day', 0) != 0 for v in vehicle_data_raw.values())
 
-        # != 0 (not > 0) so a NaN or negative total is still validated, and rejected
-        if total_adt != 0:
+        if any_traffic:
             vehicle_data = VehicleData(
                 **{k: VehicleMetaData(**v) for k, v in data['traffic_and_road_data']['vehicle_data'].items()}
             )
