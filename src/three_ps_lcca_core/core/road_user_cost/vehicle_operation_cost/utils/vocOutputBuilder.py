@@ -38,7 +38,11 @@ def build_voc_output(
     CHC: float,
     UPD: float
 ) -> Dict[str, Any]:
-    
+    # 'not x > 0' (not 'x <= 0') so a NaN value is rejected too
+    if not velocity > 0:
+        raise ValueError(f"speed for {vt} must be positive, got {velocity}")
+    if not TL > 0:
+        raise ValueError(f"tyre life for {vt} must be positive, got {TL}")
     return {
         "vehicle_type": vt,
         "lane_type": i_lane,

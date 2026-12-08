@@ -1365,3 +1365,36 @@ def test_road_user_costs_zero_adt_gives_zero_voc():
     res = calculate_road_user_costs(ti, WPI)
     assert res["vehicle_operation_cost"]["total"] == {"IT": 0.0, "ET": 0.0}
     assert res["total_daily_ruc"] == 0.0
+
+
+# ---------------------------------------------------------------------------
+# Speed and tyre life must be positive (a zero or NaN value is rejected)
+# ---------------------------------------------------------------------------
+from three_ps_lcca_core.core.road_user_cost.vehicle_operation_cost.utils.vocOutputBuilder import build_voc_output
+
+_BUILDER_PARAMS = ("petrol", "diesel", "SP_ET", "SP_IT", "ML", "TL", "EOL", "OL", "G",
+                   "FXC_ET", "FXC_IT", "DC_ET", "DC_IT", "PT", "crew", "CHC", "UPD")
+
+
+def _builder_args(**overrides):
+    args = {name: 1.0 for name in _BUILDER_PARAMS}
+    args.update(vt="small_cars", i_lane="4L", lane="4L", velocity=50.0)
+    args.update(overrides)
+    return args
+
+
+def test_builder_accepts_positive_speed_and_tyre_life():
+    out = build_voc_output(**_builder_args())
+    assert out["velocity"]["value"] == 50.0
+
+
+@pytest.mark.parametrize("velocity", [0.0, -5.0, float("nan")])
+def test_builder_rejects_bad_speed(velocity):
+    with pytest.raises(ValueError, match="speed for small_cars must be positive"):
+        build_voc_output(**_builder_args(velocity=velocity))
+
+
+@pytest.mark.parametrize("tyre_life", [0.0, -100.0, float("nan")])
+def test_builder_rejects_bad_tyre_life(tyre_life):
+    with pytest.raises(ValueError, match="tyre life for small_cars must be positive"):
+        build_voc_output(**_builder_args(TL=tyre_life))
