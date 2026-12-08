@@ -21,7 +21,7 @@ def table9_Economic_Cost_of_Quantum_of_Vehicle_Damage_due_to_Accidents():
     return {
         c.SMALL_CARS: 40088,
         c.BIG_CARS: 40088,
-        c.TWO_WHEELERS: 11651,
+        c.TWO_WHEELERS: 10194,
         c.O_BUSES: 116585,
         c.LCV: 120494,
         c.HCV: 120494,

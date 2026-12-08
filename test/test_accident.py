@@ -24,7 +24,7 @@ TEMPLATE = Path(__file__).resolve().parents[1] / "report" / "template" / "accide
 
 # IRC SP 30:2019 Table 8 (INR per accident) and Table 9 (INR vehicle damage per accident)
 TABLE8 = {"fatal": 1325049, "major": 432651, "minor": 46680}
-TABLE9 = {"small_cars": 40088, "big_cars": 40088, "two_wheelers": 11651, "ordinary_buses": 116585,
+TABLE9 = {"small_cars": 40088, "big_cars": 40088, "two_wheelers": 10194, "ordinary_buses": 116585,
           "lcv": 120494, "hcv": 120494, "mcv": 205483}
 
 VEHICLES = ["small_cars", "big_cars", "two_wheelers", "ordinary_buses", "deluxe_buses", "lcv", "mcv", "hcv"]
@@ -88,14 +88,14 @@ def test_result_matches_hand_computation(crash_rate, wz, dist):
 def test_literal_example():
     # 2000 x 1.5 x 2 / 1e6 = 0.006 accidents/day
     # human: 0.0018*46680*1.25 + 0.003*432651*1.15 + 0.0012*1325049*1.05 = 105.03 + 1492.64595 + 1669.56174
-    # damage: 0.006 x (0.20*40088*1.1 + 0.10*40088*1.2 + 0.40*11651*1.3 + 0.10*116585*1.4
-    #                  + 0.08*120494*1.5 + 0.02*205483*1.6 + 0.10*120494*1.7) = 465.174336
+    # damage: 0.006 x (0.20*40088*1.1 + 0.10*40088*1.2 + 0.40*10194*1.3 + 0.10*116585*1.4
+    #                  + 0.08*120494*1.5 + 0.02*205483*1.6 + 0.10*120494*1.7) = 460.628496
     # (ordinary + deluxe buses = 10%, both at the ordinary bus cost and WPI)
     out = accident_cost(traffic_input(), WPI)
     assert out["calculated_total_daily_accidents"] == pytest.approx(0.006)
     assert out["human_cost_INR_per_day"] == pytest.approx(3267.23769)
-    assert out["vehicle_damage_cost_INR_per_day"] == pytest.approx(465.174336)
-    assert out["total_accident_cost_INR_per_day"] == pytest.approx(3732.412026)
+    assert out["vehicle_damage_cost_INR_per_day"] == pytest.approx(460.628496)
+    assert out["total_accident_cost_INR_per_day"] == pytest.approx(3727.866186)
 
 
 def test_deluxe_buses_use_ordinary_bus_cost_and_wpi():

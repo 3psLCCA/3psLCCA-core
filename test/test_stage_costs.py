@@ -138,8 +138,8 @@ def test_full_analysis_returns_stage_costs_and_cash_flow():
     assert res["reconstruction"]["social"]["ruc_reconstruction"] == 0
     assert res["end_of_life"]["economic"]["total_scrap_value"] == 0
     # The repair at 60 (v1 gave 4919018.98 at 61.5, i.e. x r ** -1.5).
-    # Was 5028184.58 with a rounded daily road user cost
-    assert res["use_stage"]["social"]["major_repair_road_user_costs"] == pytest.approx(5028184.56, abs=0.01)
+    # Was 5028184.58 with a rounded daily road user cost and two-wheeler damage cost 11651 (now 10194, IRC SP 30 Table 9)
+    assert res["use_stage"]["social"]["major_repair_road_user_costs"] == pytest.approx(5028156.49, abs=0.01)
 
     # Cash flow: only the years kept, cost per event at base-year prices
     cf = res["cash_flow"]
