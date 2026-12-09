@@ -16,7 +16,7 @@ from three_ps_lcca_core.inputs.input_global import InputGlobalMetaData
 from three_ps_lcca_core.inputs.wpi import WPIMetaData, year_warning
 
 
-def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
+def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True, debug_dir="."):
     """
     Entry point for the OSDAG LCC module.
     Validates input, coordinates Road User Cost (RUC) calculations, and
@@ -28,11 +28,13 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
             scrap value).
         wpi (dict | WPIMetaData, optional): Wholesale price index. Required when
             use_global_road_user_calculations is False.
-        debug (bool, optional): If True, dumps intermediate inputs to debug/ and writes every
-            report page to report/<name>.json. Implies report=True.
+        debug (bool, optional): If True, dumps intermediate inputs to <debug_dir>/debug/ and writes
+            every report page to <debug_dir>/report/<name>.json. Implies report=True.
         report (bool, optional): If True, results["report"] holds every report page by name:
             the road user cost pages (voc_calc_report, accident_calc_report, vot_calc_report,
             carbon_calc_report; only when RUC is calculated), schedule_report and stage_cost_report.
+        debug_dir (str | os.PathLike, optional): Folder for the debug/ and report/ folders when
+            debug is True. Default: the current folder.
 
     Returns:
         dict: Stage-wise LCC results (initial, use, reconstruction, end-of-life),
@@ -43,6 +45,10 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
         ValueError: If input fails validation or required fields are missing.
     """
 
+    if not isinstance(debug_dir, (str, os.PathLike)):
+        raise TypeError(f"debug_dir must be a folder path (str or os.PathLike), got {debug_dir!r}")
+    debug_folder = os.path.join(debug_dir, "debug")
+    report_folder = os.path.join(debug_dir, "report")
     report = report or debug
     reports = {} if report else None  # report pages by name, filled by each calculation
 
@@ -98,6 +104,7 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
                 "input_data": input_data,
                 "wpi": wpi,
             },
+            debug_folder,
         )
 
     # --- 4. Validate Input ---
@@ -149,8 +156,9 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
         dump_to_file(
             "Stage_Cost_Calculator_Inputs.json",
             {"stage_params": stage_params, "construction_costs": construction_costs},
+            debug_folder,
         )
-        dump_to_file("A0_Validation_report.json", validation_report)
+        dump_to_file("A0_Validation_report.json", validation_report, debug_folder)
 
     # --- 7. Stage costs: conflict-free schedule (SPWF per activity), then each activity priced ---
     schedule_tables = {} if report else None
@@ -168,5 +176,5 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
         results["report"] = reports
     if debug:
         for name, page in reports.items():
-            write_json(page, os.path.join("report", name + ".json"))
+            write_json(page, os.path.join(report_folder, name + ".json"))
     return results

@@ -1005,3 +1005,20 @@ def test_block_that_is_not_a_dict_gives_a_clear_error(key):
         data["maintenance_and_stage_parameters"]["stage_costs"][key] = 5
     with pytest.raises(TypeError, match=f"'{key}' must be a dict of values, got 5"):
         run_full_lcc_analysis(data, wpi=WPI, report=False)
+
+
+def test_debug_dir_puts_the_debug_files_in_that_folder(tmp_path, monkeypatch):
+    # Before: the files always went to ./debug and ./report of the current folder
+    run_folder = tmp_path / "run"
+    target_folder = tmp_path / "out"
+    run_folder.mkdir()
+    monkeypatch.chdir(run_folder)
+    run_full_lcc_analysis(copy.deepcopy(Input), wpi=WPI, debug=True, debug_dir=target_folder)
+    assert list(run_folder.iterdir()) == []
+    assert (target_folder / "debug" / "A0_Core_Inputs.json").is_file()
+    assert (target_folder / "report" / "stage_cost_report.json").is_file()
+
+
+def test_debug_dir_that_is_not_a_path_gives_a_clear_error():
+    with pytest.raises(TypeError, match="debug_dir must be a folder path"):
+        run_full_lcc_analysis(copy.deepcopy(Input), wpi=WPI, debug=True, debug_dir=5)
