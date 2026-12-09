@@ -187,6 +187,7 @@ To update, replace the whole folder.
 Load the script, then wait for `threePsLcca.ready`:
 
 ```html
+<!-- This page and the unzipped folder three-ps-lcca-core-web-<version>/ are in the same folder -->
 <script defer src="three-ps-lcca-core-web-<version>/three-ps-lcca-core.js"></script>
 
 <script>
@@ -262,3 +263,25 @@ In a clone of this repository:
 pip install -e . pytest
 python -m pytest -q
 ```
+
+## Public API
+
+### Python
+
+| Name | Import from | What it does |
+|---|---|---|
+| `run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True, debug_dir=".")` | `three_ps_lcca_core.core.main` | Runs the analysis and returns the results |
+| `get_IRC_standard_suggestions()` | `three_ps_lcca_core.core.main` | Returns the IRC standard values for the input form |
+| `__version__` | `three_ps_lcca_core` | The package version |
+| `InputMetaData` | `three_ps_lcca_core.inputs.input` | Typed input for detailed mode. `from_dict()` and `to_dict()` convert it. |
+| `InputGlobalMetaData` | `three_ps_lcca_core.inputs.input_global` | Typed input for global mode. `from_dict()` and `to_dict()` convert it. |
+| `WPIMetaData` | `three_ps_lcca_core.inputs.wpi` | Typed WPI data. `from_dict()` and `to_dict()` convert it. |
+
+### JavaScript
+
+| Name | What it does |
+|---|---|
+| `threePsLcca.ready` | A promise. It resolves with `threePsLcca` when the engine is loaded. |
+| `lcca.run(input, wpi, report = true)` | Runs the analysis and returns the results. `wpi` is `null` in global mode. |
+| `lcca.suggestions()` | Returns the IRC standard values for the input form |
+| `lcca.version` | The package version |
