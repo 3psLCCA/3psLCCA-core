@@ -7,8 +7,8 @@ report_data() builds the report page (written to report/stage_cost_report.json i
 NOTES = {
     "inputs": "Prices applied to every event. Carbon cost per kg = social cost of carbon per tCO2e / 1000. Daily road user cost and daily vehicular emissions come from the road user cost calculation (or are entered directly). Time cost of loan per construction = initial construction cost x interest rate x construction period (years) x investment ratio.",
     "activities": "Present value of each activity = value of one event x SPWF (from the schedule report, after clashes are removed). Cost = cost per event x SPWF. Carbon Cost = kgCO2e per event x carbon cost per kg x SPWF. Road User Cost = daily road user cost x closure days x SPWF. Vehicular Emission Cost = daily vehicular emissions x closure days x carbon cost per kg x SPWF. Reconstruction uses the initial construction cost and kgCO2e; both demolitions use the demolition cost and kgCO2e.",
-    "loan_and_scrap": "Time cost of loan applies to each construction (initial and reconstruction); scrap value applies to each demolition, with the sign as entered. Present Value = Per Event x SPWF of that activity.",
-    "stages": "Sum of each pillar per stage, as returned by the calculation. Economic = cost, time cost of loan and scrap value; Environmental = material carbon and vehicular emission costs; Social = road user cost. Reconstruction is 0 when there is no reconstruction within the analysis period.",
+    "loan_and_scrap": "Time cost of loan applies to each construction (initial and reconstruction); scrap value (a credit, entered as >= 0) applies to each demolition. Present Value = Per Event x SPWF of that activity.",
+    "stages": "Sum of each pillar per stage, as returned by the calculation. Economic = cost and time cost of loan, minus the scrap value; Environmental = material carbon and vehicular emission costs; Social = road user cost. Reconstruction is 0 when there is no reconstruction within the analysis period.",
 }
 
 FACTOR_DP = 6
@@ -59,7 +59,11 @@ def loan_scrap_row(stage, item, activity, per_event, spwf):
 def stage_rows(results):
     rows = []
     for stage, pillars in results.items():
-        sums = {p: sum(pillars.get(p, {}).values()) for p in ("economic", "environmental", "social")}
+        sums = {p: sum(pillars.get(p, {}).values()) for p in ("environmental", "social")}
+        # The scrap value is a credit, so the stage total subtracts it
+        economic = dict(pillars.get("economic", {}))
+        scrap_value = economic.pop("total_scrap_value", 0)
+        sums["economic"] = sum(economic.values()) - scrap_value
         rows.append({"Stage": stage, "Economic": round(sums["economic"], COST_DP),
                      "Environmental": round(sums["environmental"], COST_DP),
                      "Social": round(sums["social"], COST_DP), "Total": round(sum(sums.values()), COST_DP)})

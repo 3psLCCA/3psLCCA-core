@@ -49,7 +49,7 @@
                 {
                     "Param": "Scrap Value per Demolition",
                     "Key": "total_scrap_value_after_demolition",
-                    "Value": -500,
+                    "Value": 500,
                     "Unit": "Rs"
                 }
             ]
@@ -170,7 +170,7 @@
             ]
         },
         "loan_and_scrap": {
-            "_notes": "Time cost of loan applies to each construction (initial and reconstruction); scrap value applies to each demolition, with the sign as entered. Present Value = Per Event x SPWF of that activity.",
+            "_notes": "Time cost of loan applies to each construction (initial and reconstruction); scrap value (a credit, entered as >= 0) applies to each demolition. Present Value = Per Event x SPWF of that activity.",
             "rows": [
                 {
                     "Stage": "initial_stage",
@@ -192,22 +192,22 @@
                     "Stage": "reconstruction",
                     "Item": "total_scrap_value",
                     "Activity": "demolition",
-                    "Per_Event": -500,
+                    "Per_Event": 500,
                     "SPWF": 2.0,
-                    "Present_Value": -1000.0
+                    "Present_Value": 1000.0
                 },
                 {
                     "Stage": "end_of_life",
                     "Item": "total_scrap_value",
                     "Activity": "final_demolition",
-                    "Per_Event": -500,
+                    "Per_Event": 500,
                     "SPWF": 1.0,
-                    "Present_Value": -500.0
+                    "Present_Value": 500.0
                 }
             ]
         },
         "stages": {
-            "_notes": "Sum of each pillar per stage, as returned by the calculation. Economic = cost, time cost of loan and scrap value; Environmental = material carbon and vehicular emission costs; Social = road user cost. Reconstruction is 0 when there is no reconstruction within the analysis period.",
+            "_notes": "Sum of each pillar per stage, as returned by the calculation. Economic = cost and time cost of loan, minus the scrap value; Environmental = material carbon and vehicular emission costs; Social = road user cost. Reconstruction is 0 when there is no reconstruction within the analysis period.",
             "rows": [
                 {
                     "Stage": "initial_stage",

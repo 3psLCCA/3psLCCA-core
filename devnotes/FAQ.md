@@ -16,7 +16,7 @@ Copied from the web app's `dev_notes/engine_input_questions.md` and `engine_inpu
 > - X10/G26: `working_days_per_month` is no longer an engine input, and the engine rejects it. It is for the GUI's site-office electricity carbon estimate, which reaches the engine through `initial_carbon_emissions_cost` (see G26).
 > - M1/M8: the `_per_year` percentages are charged once per interval, not every year.
 > - G6: the discount rate behaves as a nominal rate.
-> - C7: scrap value is reported as a positive number.
+> - C7: scrap value is entered and reported as a positive number; subtract it when you total.
 > - T17: the crash rate is not per vehicle-km and ignores traffic volume.
 > - T18: `work_zone_multiplier` is a crash rate multiplier (>= 0, warning below 1 and above 3).
 
@@ -343,7 +343,7 @@ All stage-cost calculations are identical in both modes.
 
 **Q — C7.** Is the scrap value subtracted from the demolition cost, or shown separately?
 
-**C7. Shown separately**, as a **positive** `total_scrap_value` inside `economic` (`stage:924, 1011`). ⚠ It is not subtracted, and the debug note says it "is negative" (`stage:911`). The GUI must subtract it when totalling.
+**C7. Shown separately**, as a **positive** `total_scrap_value` inside `economic`. The input must be >= 0 (decided 2026-12-09). The results do not subtract it: the caller (the GUI) subtracts it when it totals the life cycle cost. Only the `stages` report table subtracts it in its totals.
 
 **Q — C8.** Is a scrap value larger than the demolition cost allowed (a net gain)?
 

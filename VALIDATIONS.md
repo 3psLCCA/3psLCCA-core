@@ -74,7 +74,7 @@ This flag controls which sections are shown and which are validated.
 |-------|-------|------|------|------|-------|
 | `initial_construction.cost` | Initial Construction Cost | `float` | project currency | >= 0 | Also used for reconstruction |
 | `initial_construction.emissions_in_kgCO2e` | Initial Construction Emissions | `float` | kgCO₂e | >= 0 | Carbon **mass**, not a cost: total for the structure (materials, transport, machinery). The engine prices it as kg / 1000 × `social_cost_of_carbon_per_tco2e`; also used for reconstruction |
-| `total_scrap_value_after_demolition` | Total Scrap Value After Demolition | `float` | project currency | any finite number | May be negative |
+| `total_scrap_value_after_demolition` | Total Scrap Value After Demolition | `float` | project currency | >= 0 | A credit, always entered as a positive amount. The engine reports it as entered; subtract it when you total the life cycle cost |
 
 ```python
 "construction_costs": {
@@ -85,6 +85,8 @@ This flag controls which sections are shown and which are validated.
 
 **Rules:**
 - Unknown keys are rejected, as in every other section
+- `total_scrap_value_after_demolition` must be >= 0. A negative value is rejected with `ValueError: total_scrap_value_after_demolition must be >= 0`. Enter the scrap value as a positive amount, not as a negative cost.
+- The results show `total_scrap_value` as a positive amount in `reconstruction.economic` and `end_of_life.economic`. A sum of the `economic` block does not subtract it: subtract it yourself when you total the life cycle cost. The `stages` report table already subtracts it.
 
 ---
 

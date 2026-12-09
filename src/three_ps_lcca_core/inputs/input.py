@@ -342,12 +342,15 @@ class InitialConstruction:
 @dataclass(frozen=True)
 class ConstructionCosts:
     initial_construction: InitialConstruction
-    total_scrap_value_after_demolition: float  # project currency, any sign (the GUI sends it negative)
+    # Project currency. The scrap value is a credit and is always entered as >= 0;
+    # the engine reports it as entered, and the caller subtracts it in a total.
+    total_scrap_value_after_demolition: float
 
     def __post_init__(self):
         check_numbers(self)
         if self.total_scrap_value_after_demolition is None:
             raise TypeError("total_scrap_value_after_demolition must be a number, got None")
+        check_not_negative(self, "total_scrap_value_after_demolition")
 
     @classmethod
     def from_dict(cls, data: Dict):

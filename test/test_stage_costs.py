@@ -45,7 +45,7 @@ def params(ap=30, sl=10):
 
 COSTS = {
     "initial_construction": {"cost": 1000, "emissions_in_kgCO2e": 100},
-    "total_scrap_value_after_demolition": -500,
+    "total_scrap_value_after_demolition": 500,
     "daily_road_user_cost_with_vehicular_emissions": {
         "total_daily_ruc": 5, "total_carbon_emission": {"total_emission_kgCO2e": 4}},
 }
@@ -73,7 +73,7 @@ EXPECTED = {
     "reconstruction": {
         "economic": {"total_demolition_and_disposal_costs": 200 * 2,
                      "cost_of_reconstruction_after_demolition": 1000 * 2,
-                     "total_scrap_value": -500 * 2, "time_cost_of_loan": 50 * 2},
+                     "total_scrap_value": 500 * 2, "time_cost_of_loan": 50 * 2},
         "environmental": {"carbon_costs_demolition_and_disposal": 20 * 2 * 2,
                           "carbon_cost_of_reconstruction_after_demolition": 100 * 2 * 2,
                           "demolition_vehicular_emission_cost": 4 * D * 2 * 2,
@@ -81,7 +81,7 @@ EXPECTED = {
         "social": {"ruc_demolition": 5 * D * 2, "ruc_reconstruction": 5 * D * 2},
     },
     "end_of_life": {
-        "economic": {"total_demolition_and_disposal_costs": 200, "total_scrap_value": -500},
+        "economic": {"total_demolition_and_disposal_costs": 200, "total_scrap_value": 500},
         "environmental": {"carbon_costs_demolition_and_disposal": 20 * 2,
                           "demolition_vehicular_emission_cost": 4 * D * 2},
         "social": {"ruc_demolition": 5 * D},
@@ -183,7 +183,7 @@ def test_report_inputs_rows(tables):
     rows = {r["Key"]: r["Value"] for r in tables["inputs"]["rows"]}
     assert rows == {"social_cost_of_carbon_per_tco2e": 2000, "carbon_cost_per_kg": 2, "total_daily_ruc": 5,
                     "total_emission_kgCO2e": 4, "interest_rate_percent": 10, "investment_ratio": 0.5,
-                    "time_cost_of_loan": 50, "total_scrap_value_after_demolition": -500}
+                    "time_cost_of_loan": 50, "total_scrap_value_after_demolition": 500}
 
 
 def test_report_activity_rows(tables):
@@ -202,7 +202,7 @@ def test_report_loan_and_scrap_rows(tables):
     assert [(r["Stage"], r["Item"], r["Per_Event"], r["SPWF"], r["Present_Value"])
             for r in tables["loan_and_scrap"]["rows"]] == [
         ("initial_stage", "time_cost_of_loan", 50, 1, 50), ("reconstruction", "time_cost_of_loan", 50, 2, 100),
-        ("reconstruction", "total_scrap_value", -500, 2, -1000), ("end_of_life", "total_scrap_value", -500, 1, -500)]
+        ("reconstruction", "total_scrap_value", 500, 2, 1000), ("end_of_life", "total_scrap_value", 500, 1, 500)]
 
 
 def test_report_stage_rows(tables):
@@ -210,6 +210,8 @@ def test_report_stage_rows(tables):
     assert list(rows) == list(EXPECTED)
     for stage, pillars in EXPECTED.items():
         sums = {p: sum(pillars[p].values()) for p in pillars}
+        # the scrap value is a credit: the stage total subtracts it
+        sums["economic"] -= 2 * pillars["economic"].get("total_scrap_value", 0)
         assert rows[stage] == {"Stage": stage, "Economic": round(sums["economic"], 2),
                                "Environmental": round(sums["environmental"], 2),
                                "Social": round(sums["social"], 2), "Total": round(sum(sums.values()), 2)}

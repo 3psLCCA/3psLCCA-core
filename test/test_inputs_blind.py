@@ -818,8 +818,8 @@ COSTS = [
     case("cc-old-flat-cost-key", "G", [], RAISE, cc=cc_with(initial_construction_cost=12843979.44)),
     case("cc-old-scrap-key", "L", [], RAISE,
          cc=cc_with(total_scrap_value_after_demolition=DEL, total_scrap_value=2164095.02)),
-    # memory: GUI sends negative scrap value and the engine passes the sign through -> must run
-    case("cc-scrap-negative", "G", [], OK, cc=cc_with(total_scrap_value_after_demolition=-2164095.02)),
+    # the scrap value is a credit and is always entered as >= 0
+    case("cc-scrap-negative", "G", [], RAISE, cc=cc_with(total_scrap_value_after_demolition=-2164095.02)),
     case("cc-scrap-zero", "L", [], OK, cc=cc_with(total_scrap_value_after_demolition=0)),
     case("cc-scrap-gt-initial", "G", [], EITHER, cc=cc_with(total_scrap_value_after_demolition=1e9)),
     case("cc-empty", "G", [], RAISE, cc={}),
