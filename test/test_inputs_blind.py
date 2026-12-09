@@ -966,3 +966,22 @@ def test_missing_key_gives_a_clear_error(mode, path):
     del block[path[-1]]
     with pytest.raises(ValueError, match=f"missing the required key '{path[-1]}'"):
         run_full_lcc_analysis(data, wpi=WPI, report=False)
+
+
+@pytest.mark.parametrize("year", [True, "2024", 0, -1, NAN, 2024.5, None, "missing"])
+def test_bad_wpi_year_gives_a_warning_not_an_error(year):
+    # year is metadata: the calculation does not read it
+    wpi = copy.deepcopy(WPI)
+    if year == "missing":
+        del wpi["year"]
+    else:
+        wpi["year"] = year
+    with pytest.warns(UserWarning, match="WPI year is metadata"):
+        results = run_full_lcc_analysis(copy.deepcopy(Input), wpi=wpi, report=False)
+    assert any("WPI year is metadata" in message for message in results["warnings"])
+    assert results == {**run_full_lcc_analysis(copy.deepcopy(Input), wpi=WPI, report=False), "warnings": results["warnings"]}
+
+
+def test_good_wpi_year_gives_no_year_warning():
+    results = run_full_lcc_analysis(copy.deepcopy(Input), wpi=WPI, report=False)
+    assert not any("WPI year" in message for message in results["warnings"])

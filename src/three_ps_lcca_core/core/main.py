@@ -13,7 +13,7 @@ from .utils.list_suggestions import get_IRC_standard_suggestions
 from .utils.input_validator import ironclad_validator
 from three_ps_lcca_core.inputs.input import InputMetaData
 from three_ps_lcca_core.inputs.input_global import InputGlobalMetaData
-from three_ps_lcca_core.inputs.wpi import WPIMetaData
+from three_ps_lcca_core.inputs.wpi import WPIMetaData, year_warning
 
 
 def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
@@ -110,6 +110,12 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
         raise ValueError(
             f"Input validation failed with errors:\n{validation_report['errors']}"
         )
+
+    # Also keep the WPI year warning in the results, not only on the console
+    if wpi is not None:
+        wpi_year_message = year_warning(wpi.get("year"))
+        if wpi_year_message is not None:
+            validation_report["warnings"].append(wpi_year_message)
 
     # --- 5. Calculate or fetch RUC ---
     if is_global:

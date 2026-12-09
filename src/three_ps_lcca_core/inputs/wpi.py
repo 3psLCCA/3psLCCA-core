@@ -1,5 +1,6 @@
+import warnings
 from dataclasses import dataclass, asdict
-from typing import Dict
+from typing import Dict, Optional
 
 from three_ps_lcca_core.inputs.input import check_numbers
 
@@ -47,24 +48,30 @@ class WPIBlock:
     mcv: VehicleWPI
 
 
+def year_warning(year) -> Optional[str]:
+    """Give the warning text for a WPI year that is not a positive whole number, else None."""
+    year_is_valid = isinstance(year, int) and not isinstance(year, bool) and year > 0
+    if year_is_valid:
+        return None
+    return f"WPI year is metadata and is not used in the calculation. Expected a positive whole number, got {year!r}."
+
+
 @dataclass(frozen=True)
 class WPIMetaData:
-    year: int
     WPI: WPIBlock
+    # Metadata only: the calculation does not read it, so a bad or missing year gives a warning, not an error
+    year: Optional[int] = None
 
     def __post_init__(self):
-        if not isinstance(self.year, int):
-            raise TypeError("year must be integer")
-        if self.year <= 0:
-            raise ValueError("year must be positive")
+        message = year_warning(self.year)
+        if message is not None:
+            warnings.warn(message, UserWarning, stacklevel=3)
 
     def to_dict(self):
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: Dict):
-        if "year" not in data:
-            raise KeyError("WPI data missing 'year'")
         if "WPI" not in data:
             raise KeyError("WPI data missing 'WPI' block")
         wpi_raw = data["WPI"]
@@ -76,4 +83,5 @@ class WPIMetaData:
                 vehicles[v] = VehicleWPI(**wpi_raw[v])
             except TypeError as e:
                 raise TypeError(f"WPI['{v}']: {e}") from None
-        return cls(year=data["year"], WPI=WPIBlock(**vehicles))
+        # year is optional metadata: None when it is left out
+        return cls(year=data.get("year"), WPI=WPIBlock(**vehicles))
