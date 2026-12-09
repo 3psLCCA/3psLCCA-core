@@ -30,10 +30,7 @@ def calculate_total_carbon_emission(vehicle_data: dict, distance_per_day_km: flo
         count = data.get("vehicles_per_day")
         emission_factor = data.get("kgCO2e_per_km")
 
-        try:
-            vehicle_total = float(count) * float(emission_factor) * float(distance_per_day_km)
-        except (ValueError, TypeError):
-            continue
+        vehicle_total = float(count) * float(emission_factor) * float(distance_per_day_km)
 
         total_emission += vehicle_total
 

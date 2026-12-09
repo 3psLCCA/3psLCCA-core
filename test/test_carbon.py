@@ -52,15 +52,12 @@ def test_literal_example():
 
 @pytest.mark.parametrize("bad", [None, "abc"])
 @pytest.mark.parametrize("field", ["vehicles_per_day", "kgCO2e_per_km"])
-def test_vehicle_without_numeric_data_is_left_out(field, bad):
+def test_vehicle_without_numeric_data_is_an_error(field, bad):
+    # Before: the vehicle was left out with no message
     vd = vehicle_data()
     vd["hcv"][field] = bad
-    t = {}
-    out = calculate_total_carbon_emission(vd, 2.5, t)
-    kept = {v: e for v, e in expected(2.5).items() if v != "hcv"}
-    assert out["total_emission_kgCO2e"] == pytest.approx(sum(kept.values()))
-    assert [r["Vehicle"] for r in t["emission_by_vehicle"]["rows"]] == VEHICLES[:-1]
-    assert t["final_emission_per_day"]["rows"][0]["Total_ADT"] == sum(ADT[v] for v in kept)
+    with pytest.raises((TypeError, ValueError)):
+        calculate_total_carbon_emission(vd, 2.5, {})
 
 
 # ---------------------------------------------------------------------------
