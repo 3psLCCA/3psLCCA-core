@@ -15,7 +15,7 @@ Each folder has the same three inputs:
 
 ## Run
 
-1. Install the package. See [Installation](../README.md#installation-with-pip). In a clone of this repository, you can also use:
+1. Install the package. See [Installation](../README.md#installation). In a clone of this repository, you can also use:
 
    ```
    pip install -e .
