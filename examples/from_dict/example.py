@@ -9,8 +9,8 @@ The execution mode is controlled inside:
 
 Input["general_parameters"]["use_global_road_user_calculations"]
 
-If False  → traffic_and_road_data must be provided
-If True   → daily_road_user_cost_with_vehicular_emissions must be provided
+If False  -> traffic_and_road_data must be provided
+If True   -> daily_road_user_cost_with_vehicular_emissions must be provided
 """
 
 import json
@@ -25,7 +25,7 @@ from wpi import wpi
 
 
 # ============================================================
-# 1️⃣ RUN ANALYSIS FUNCTION
+# 1. RUN ANALYSIS FUNCTION
 # ============================================================
 
 
@@ -34,21 +34,21 @@ def execute_analysis(input_data):
     Runs the LCCA analysis using provided input dictionary.
     """
 
+    # The try covers only the analysis, so a print error is not reported as a failed analysis
     try:
         # construction costs are inside input_data["construction_costs"]
         results = run_full_lcc_analysis(input_data, wpi=wpi, debug=True, report=True)
-
-        print("✔ LCC Analysis Completed Successfully.")
-        return results
-
     except Exception as e:
-        print("✖ Error during LCC analysis:")
+        print("Error during LCC analysis:")
         print(e)
         return None
 
+    print("LCC analysis completed.")
+    return results
+
 
 # ============================================================
-# 2️⃣ MAIN EXECUTION
+# 2. MAIN EXECUTION
 # ============================================================
 
 # python examples/from_dict/example.py
@@ -64,8 +64,8 @@ if __name__ == "__main__":
     # ----------------------------------------------------------
     # Choose which Input to use:
     #
-    # Option 1 → Input (Detailed traffic mode)
-    # Option 2 → Input_global (Global RUC mode)
+    # Option 1 -> Input (Detailed traffic mode)
+    # Option 2 -> Input_global (Global RUC mode)
     #
     # NOTE:
     # The actual calculation mode is controlled INSIDE
