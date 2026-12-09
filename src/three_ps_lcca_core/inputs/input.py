@@ -1,9 +1,22 @@
 import math
-from dataclasses import dataclass, asdict, fields, is_dataclass
+from dataclasses import MISSING, dataclass, asdict, fields, is_dataclass
 from typing import Dict, List, Optional
 
 # Allowed rounding error when accident percentages must add up to 100
 PERCENT_SUM_TOLERANCE = 0.1
+
+
+def build_block(block_class, value, name):
+    """Build one input block from its dict, with a clear error for a wrong type or a missing key."""
+    if not isinstance(value, dict):
+        raise TypeError(f"'{name}' must be a dict of values, got {value!r}")
+    # Pseudo-code: keep the fields that have no default; report the ones the dict does not have
+    required_keys = [field.name for field in fields(block_class)
+                     if field.default is MISSING and field.default_factory is MISSING]
+    missing_keys = [key for key in required_keys if key not in value]
+    if missing_keys:
+        raise ValueError(f"Input is missing the required key '{missing_keys[0]}' in '{name}'")
+    return block_class(**value)
 
 
 def check_numbers(obj):
@@ -362,9 +375,11 @@ class ConstructionCosts:
 
     @classmethod
     def from_dict(cls, data: Dict):
+        if not isinstance(data, dict):
+            raise TypeError(f"'construction_costs' must be a dict of values, got {data!r}")
         data = dict(data)
-        data["initial_construction"] = InitialConstruction(**data["initial_construction"])
-        return cls(**data)
+        data["initial_construction"] = build_block(InitialConstruction, data["initial_construction"], 'initial_construction')
+        return build_block(cls, data, "construction_costs")
 
 
 @dataclass(frozen=True)
@@ -396,7 +411,7 @@ class InputMetaData:
     @classmethod
     def _from_dict(cls, data: Dict):
 
-        general_parameters = GeneralParameters(**data['general_parameters'])
+        general_parameters = build_block(GeneralParameters, data['general_parameters'], 'general_parameters')
 
         # ADT gate: only validate traffic sub-blocks when total traffic is non-zero
         vehicle_data_raw = data.get('traffic_and_road_data', {}).get('vehicle_data', {})
@@ -408,16 +423,12 @@ class InputMetaData:
 
         if any_traffic:
             vehicle_data = VehicleData(
-                **{k: VehicleMetaData(**v) for k, v in data['traffic_and_road_data']['vehicle_data'].items()}
+                **{k: build_block(VehicleMetaData, v, k) for k, v in data['traffic_and_road_data']['vehicle_data'].items()}
             )
             traffic_data = TrafficAndRoadData(
                 vehicle_data=vehicle_data,
-                accident_severity_distribution=AccidentSeverityDistribution(
-                    **data['traffic_and_road_data']['accident_severity_distribution']
-                ),
-                road_and_detour=AdditionalInputs(
-                    **data['traffic_and_road_data']['road_and_detour']
-                )
+                accident_severity_distribution=build_block(AccidentSeverityDistribution, data['traffic_and_road_data']['accident_severity_distribution'], 'accident_severity_distribution'),
+                road_and_detour=build_block(AdditionalInputs, data['traffic_and_road_data']['road_and_detour'], 'road_and_detour')
             )
         else:
             traffic_data = None
@@ -425,32 +436,18 @@ class InputMetaData:
         maintenance_data = MaintenanceAndStageParameters(
             stage_costs=UseStageCost(
                 routine=Routine(
-                    inspection=RoutineInspection(
-                        **data['maintenance_and_stage_parameters']['stage_costs']['routine']['inspection']
-                    ),
-                    maintenance=RoutineMaintenance(
-                        **data['maintenance_and_stage_parameters']['stage_costs']['routine']['maintenance']
-                    )
+                    inspection=build_block(RoutineInspection, data['maintenance_and_stage_parameters']['stage_costs']['routine']['inspection'], 'routine inspection'),
+                    maintenance=build_block(RoutineMaintenance, data['maintenance_and_stage_parameters']['stage_costs']['routine']['maintenance'], 'maintenance')
                 ),
                 major=Major(
-                    inspection=MajorInspection(
-                        **data['maintenance_and_stage_parameters']['stage_costs']['major']['inspection']
-                    ),
-                    repair=MajorRepair(
-                        **data['maintenance_and_stage_parameters']['stage_costs']['major']['repair']
-                    )
+                    inspection=build_block(MajorInspection, data['maintenance_and_stage_parameters']['stage_costs']['major']['inspection'], 'major inspection'),
+                    repair=build_block(MajorRepair, data['maintenance_and_stage_parameters']['stage_costs']['major']['repair'], 'repair')
                 ),
-                replacement_of_bearings=ReplacementCost(
-                    **data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_bearings']
-                ),
-                replacement_of_expansion_joints=ReplacementCost(
-                    **data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_expansion_joints']
-                ),
+                replacement_of_bearings=build_block(ReplacementCost, data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_bearings'], 'replacement_of_bearings'),
+                replacement_of_expansion_joints=build_block(ReplacementCost, data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_expansion_joints'], 'replacement_of_expansion_joints'),
             ),
             end_of_life_stage_costs=EndOfLifeStageCosts(
-                demolition_and_disposal=DemolitionDisposal(
-                    **data['maintenance_and_stage_parameters']['end_of_life_stage_costs']['demolition_and_disposal']
-                )
+                demolition_and_disposal=build_block(DemolitionDisposal, data['maintenance_and_stage_parameters']['end_of_life_stage_costs']['demolition_and_disposal'], 'demolition_and_disposal')
             )
         )
 

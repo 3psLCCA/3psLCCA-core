@@ -2,6 +2,7 @@ from dataclasses import dataclass, asdict
 from typing import Dict
 
 from three_ps_lcca_core.inputs.input import (
+    build_block,
     check_numbers,
     GeneralParameters,
     ConstructionCosts,
@@ -64,7 +65,7 @@ class InputGlobalMetaData:
     @classmethod
     def _from_dict(cls, data: Dict):
 
-        general_parameters = GeneralParameters(**data['general_parameters'])
+        general_parameters = build_block(GeneralParameters, data['general_parameters'], 'general_parameters')
 
         if 'daily_road_user_cost_with_vehicular_emissions' not in data:
             raise ValueError(
@@ -75,40 +76,24 @@ class InputGlobalMetaData:
 
         daily_ruc = DailyRoadUserCost(
             total_daily_ruc=data['daily_road_user_cost_with_vehicular_emissions']['total_daily_ruc'],
-            total_carbon_emission=TotalCarbonEmission(
-                **data['daily_road_user_cost_with_vehicular_emissions']['total_carbon_emission']
-            )
+            total_carbon_emission=build_block(TotalCarbonEmission, data['daily_road_user_cost_with_vehicular_emissions']['total_carbon_emission'], 'total_carbon_emission')
         )
 
         maintenance_data = MaintenanceAndStageParameters(
             stage_costs=UseStageCost(
                 routine=Routine(
-                    inspection=RoutineInspection(
-                        **data['maintenance_and_stage_parameters']['stage_costs']['routine']['inspection']
-                    ),
-                    maintenance=RoutineMaintenance(
-                        **data['maintenance_and_stage_parameters']['stage_costs']['routine']['maintenance']
-                    )
+                    inspection=build_block(RoutineInspection, data['maintenance_and_stage_parameters']['stage_costs']['routine']['inspection'], 'routine inspection'),
+                    maintenance=build_block(RoutineMaintenance, data['maintenance_and_stage_parameters']['stage_costs']['routine']['maintenance'], 'maintenance')
                 ),
                 major=Major(
-                    inspection=MajorInspection(
-                        **data['maintenance_and_stage_parameters']['stage_costs']['major']['inspection']
-                    ),
-                    repair=MajorRepair(
-                        **data['maintenance_and_stage_parameters']['stage_costs']['major']['repair']
-                    )
+                    inspection=build_block(MajorInspection, data['maintenance_and_stage_parameters']['stage_costs']['major']['inspection'], 'major inspection'),
+                    repair=build_block(MajorRepair, data['maintenance_and_stage_parameters']['stage_costs']['major']['repair'], 'repair')
                 ),
-                replacement_of_bearings=ReplacementCost(
-                    **data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_bearings']
-                ),
-                replacement_of_expansion_joints=ReplacementCost(
-                    **data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_expansion_joints']
-                ),
+                replacement_of_bearings=build_block(ReplacementCost, data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_bearings'], 'replacement_of_bearings'),
+                replacement_of_expansion_joints=build_block(ReplacementCost, data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_expansion_joints'], 'replacement_of_expansion_joints'),
             ),
             end_of_life_stage_costs=EndOfLifeStageCosts(
-                demolition_and_disposal=DemolitionDisposal(
-                    **data['maintenance_and_stage_parameters']['end_of_life_stage_costs']['demolition_and_disposal']
-                )
+                demolition_and_disposal=build_block(DemolitionDisposal, data['maintenance_and_stage_parameters']['end_of_life_stage_costs']['demolition_and_disposal'], 'demolition_and_disposal')
             )
         )
 

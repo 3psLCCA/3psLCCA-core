@@ -985,3 +985,23 @@ def test_bad_wpi_year_gives_a_warning_not_an_error(year):
 def test_good_wpi_year_gives_no_year_warning():
     results = run_full_lcc_analysis(copy.deepcopy(Input), wpi=WPI, report=False)
     assert not any("WPI year" in message for message in results["warnings"])
+
+
+def test_missing_field_inside_a_block_gives_a_clear_error():
+    # Before: Python's "missing 1 required positional argument: 'cost'"
+    data = copy.deepcopy(Input)
+    del data["construction_costs"]["initial_construction"]["cost"]
+    with pytest.raises(ValueError, match="missing the required key 'cost' in 'initial_construction'"):
+        run_full_lcc_analysis(data, wpi=WPI, report=False)
+
+
+@pytest.mark.parametrize("key", ["initial_construction", "replacement_of_bearings"])
+def test_block_that_is_not_a_dict_gives_a_clear_error(key):
+    # Before: "Value after ** must be a mapping, not int"
+    data = copy.deepcopy(Input)
+    if key == "initial_construction":
+        data["construction_costs"][key] = 5
+    else:
+        data["maintenance_and_stage_parameters"]["stage_costs"][key] = 5
+    with pytest.raises(TypeError, match=f"'{key}' must be a dict of values, got 5"):
+        run_full_lcc_analysis(data, wpi=WPI, report=False)
