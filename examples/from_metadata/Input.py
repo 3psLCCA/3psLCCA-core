@@ -51,8 +51,8 @@ Input_instance = InputMetaData(
             ordinary_buses=VehicleMetaData(387, 0.45483, 0.88),
             deluxe_buses=VehicleMetaData(394, 0.60644, 0),
             lcv=VehicleMetaData(3068, 0.307, 0),
-            hcv=VehicleMetaData(1352, 0.7375, 0.59, power_weight_ratio=8),
-            mcv=VehicleMetaData(119, 0.5928, 0, power_weight_ratio=7.22),
+            hcv=VehicleMetaData(1352, 0.5928, 0.59, power_weight_ratio=7.22),
+            mcv=VehicleMetaData(119, 0.7375, 0, power_weight_ratio=8),
         ),
         accident_severity_distribution=AccidentSeverityDistribution(
             minor_percent=25.7,
