@@ -45,13 +45,19 @@ pillars: **economic**, **environmental** and **social**.
 
 ### With pip
 
-The package is not on PyPI. pip installs the latest code from GitHub, so git must be installed.
+The package is not on PyPI. pip installs the latest code of the `main` branch from GitHub, so git
+must be installed.
 
 ```bash
 pip install --upgrade "git+https://github.com/3psLCCA/3psLCCA-core.git"
 ```
 
-Run the same command again to update.
+Run the same command again to update. To install one release, add its tag from the
+[releases](https://github.com/3psLCCA/3psLCCA-core/releases) to the URL:
+
+```bash
+pip install "git+https://github.com/3psLCCA/3psLCCA-core.git@<tag>"
+```
 
 To use the package in another project, add it to `requirements.txt`:
 
@@ -133,7 +139,7 @@ The input has two parts:
 ```python
 from three_ps_lcca_core.core.main import run_full_lcc_analysis
 
-results = run_full_lcc_analysis(input_data, wpi=wpi)
+results = run_full_lcc_analysis(input_data, wpi=wpi)   # in global mode: wpi=None
 ```
 
 `input_data` and `wpi` can be plain dictionaries or the typed classes of the package
