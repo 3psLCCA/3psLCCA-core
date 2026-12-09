@@ -216,12 +216,14 @@ jobs:
           [[ ${#files[@]} -gt 0 ]] || { echo "::error::Nothing to upload"; exit 1; }
           [[ -n "$ANACONDA_USER" ]] || { echo "::error::Set the ANACONDA_USER variable (Settings > Secrets and variables > Actions > Variables)"; exit 1; }
           # anaconda.org can time out (HTTP 524) after it has done the work; --skip-existing makes a retry safe
+          # Do not call "exit 0": a login shell then runs ~/.bash_logout, which ends with status 1 on the runner
+          uploaded=false
           for attempt in 1 2 3; do
             if anaconda upload --user "$ANACONDA_USER" --label "$LABEL" --skip-existing "${files[@]}"; then
-              exit 0
+              uploaded=true
+              break
             fi
             echo "::warning::Upload attempt $attempt failed"
             sleep 30
           done
-          echo "::error::Upload failed after 3 attempts"
-          exit 1
+          [[ "$uploaded" == true ]] || { echo "::error::Upload failed after 3 attempts"; exit 1; }
