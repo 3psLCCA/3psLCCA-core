@@ -53,8 +53,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m pip install pytest
@@ -69,7 +69,7 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.validate-tag.outputs.version }}   # conda-recipe/meta.yaml reads it; conda-build owns PKG_VERSION
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # setuptools-scm needs the tags
 
@@ -106,7 +106,7 @@ jobs:
             fi
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: conda-packages
           path: dist-conda/**/*.conda
@@ -118,12 +118,12 @@ jobs:
     env:
       SETUPTOOLS_SCM_PRETEND_VERSION: ${{ needs.validate-tag.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # setuptools-scm needs the tags
 
       # The Brython 3.15 stdlib is CPython 3.15 code, and the minifier parses it with this Python
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
 
@@ -144,7 +144,7 @@ jobs:
           sha256sum *.zip *.whl > SHA256SUMS
           cat SHA256SUMS
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: web-packages
           path: |
@@ -159,12 +159,12 @@ jobs:
     permissions:
       contents: write   # to create the Release
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: conda-packages
           path: dist-conda
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: web-packages
           path: dist-web
@@ -188,7 +188,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: release   # holds the ANACONDA_KEY secret; can require an approval
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: conda-packages
           path: dist-conda
