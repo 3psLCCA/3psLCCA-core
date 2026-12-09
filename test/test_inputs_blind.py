@@ -930,3 +930,21 @@ def test_peak_hours_not_a_list_gives_a_clear_error(value):
     road["peak_hour_traffic_fraction_per_hour"] = value
     with pytest.raises(TypeError, match=r"must be a list of numbers.*Use \[\] for no peak hours"):
         AdditionalInputs(**road)
+
+
+def test_detailed_metadata_with_global_flag_is_rejected():
+    # Before: it ran the detailed cost while the results said the traffic data was ignored
+    from three_ps_lcca_core.inputs.input import InputMetaData
+
+    data = copy.deepcopy(Input)
+    data["general_parameters"]["use_global_road_user_calculations"] = True
+    with pytest.raises(ValueError, match="Use InputGlobalMetaData for global mode"):
+        InputMetaData.from_dict(data)
+
+
+def test_global_flag_without_global_block_gives_a_clear_error():
+    # Before: a raw KeyError
+    data = copy.deepcopy(Input)
+    data["general_parameters"]["use_global_road_user_calculations"] = True
+    with pytest.raises(ValueError, match="requires the 'daily_road_user_cost_with_vehicular_emissions' block"):
+        run_full_lcc_analysis(data, wpi=WPI, report=False)

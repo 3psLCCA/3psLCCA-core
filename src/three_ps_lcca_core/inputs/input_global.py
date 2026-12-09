@@ -58,6 +58,13 @@ class InputGlobalMetaData:
 
         general_parameters = GeneralParameters(**data['general_parameters'])
 
+        if 'daily_road_user_cost_with_vehicular_emissions' not in data:
+            raise ValueError(
+                "Global mode (use_global_road_user_calculations=True) requires the "
+                "'daily_road_user_cost_with_vehicular_emissions' block. "
+                "Set the flag to False to use traffic_and_road_data."
+            )
+
         daily_ruc = DailyRoadUserCost(
             total_daily_ruc=data['daily_road_user_cost_with_vehicular_emissions']['total_daily_ruc'],
             total_carbon_emission=TotalCarbonEmission(

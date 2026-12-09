@@ -374,6 +374,14 @@ class InputMetaData:
     maintenance_and_stage_parameters: MaintenanceAndStageParameters
     traffic_and_road_data: Optional[TrafficAndRoadData] = None
 
+    def __post_init__(self):
+        # The engine picks the mode from the class, so the flag must agree with it
+        if self.general_parameters.use_global_road_user_calculations:
+            raise ValueError(
+                "Detailed input requires use_global_road_user_calculations=False. "
+                "Use InputGlobalMetaData for global mode."
+            )
+
     def to_dict(self) -> Dict:
         return asdict(self)
 
