@@ -1,6 +1,7 @@
-# The version comes from the git tag: the release workflow sets PKG_VERSION.
+# The version comes from the git tag: the release workflow sets RELEASE_VERSION.
+# Do not use PKG_VERSION: conda-build sets that name itself, to None while it renders this file.
 # A local build without it gets 0.0.0.dev0, so an accidental upload is easy to see.
-{% set version = environ.get('PKG_VERSION', '0.0.0.dev0') %}
+{% set version = environ.get('RELEASE_VERSION', '0.0.0.dev0') %}
 
 package:
   name: three-ps-lcca-core

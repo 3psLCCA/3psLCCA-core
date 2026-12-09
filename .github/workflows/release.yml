@@ -67,7 +67,7 @@ jobs:
     needs: [validate-tag, test]
     runs-on: ubuntu-latest
     env:
-      PKG_VERSION: ${{ needs.validate-tag.outputs.version }}   # conda-recipe/meta.yaml reads it
+      RELEASE_VERSION: ${{ needs.validate-tag.outputs.version }}   # conda-recipe/meta.yaml reads it; conda-build owns PKG_VERSION
     steps:
       - uses: actions/checkout@v4
         with:
@@ -100,8 +100,8 @@ jobs:
           [[ ${#files[@]} -gt 0 ]] || { echo "::error::No conda package was built"; exit 1; }
           for f in "${files[@]}"; do
             echo "$f"
-            if [[ "$(basename "$f")" != *"-${PKG_VERSION}-"* ]]; then
-              echo "::error::$f does not contain version ${PKG_VERSION}"
+            if [[ "$(basename "$f")" != *"-${RELEASE_VERSION}-"* ]]; then
+              echo "::error::$f does not contain version ${RELEASE_VERSION}"
               exit 1
             fi
           done
