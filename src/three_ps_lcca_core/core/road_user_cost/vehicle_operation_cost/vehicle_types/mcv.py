@@ -3,6 +3,7 @@ from ..utils import IRCSP302019TableC1
 from ..utils.vocOutputBuilder import build_voc_output
 from ..utils.commonInputs import VehicleInput, extract_vehicle_inputs
 import math
+import warnings
 from .... import standard_keys as c
 
 Vehicle = c.MCV
@@ -39,9 +40,18 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
 
         # Fuel consumption
         petrol: float = 0
-        # A steep fall or a high pwr can make the IRC regression negative; a consumption cannot be negative
-        diesel: float = max(0.0, 90 + (14489.919 / V) + 0.0216 * (V ** 2) +
-                            0.01 * RG + 8.217 * RS - 8.8272 * FL - 13.113 * (pwr))
+        # A steep fall or a high pwr can make the IRC regression negative; a consumption cannot be negative.
+        # No source gives a pwr limit, so warn only when the result is really below 0.
+        diesel_equation: float = (90 + (14489.919 / V) + 0.0216 * (V ** 2) +
+                                  0.01 * RG + 8.217 * RS - 8.8272 * FL - 13.113 * (pwr))
+        if diesel_equation < 0:
+            warnings.warn(
+                f"The IRC diesel equation of '{Vehicle}' gives {diesel_equation:.2f} l/1000 km, so it is set to 0 "
+                "and the fuel cost of this vehicle is 0. Check power_weight_ratio and road_fall_m_per_km.",
+                UserWarning,
+                stacklevel=2,
+            )
+        diesel: float = max(0.0, diesel_equation)
 
         # Spare parts
         SP_ET: float = math.exp(-9.492638 + 0.0001413 *

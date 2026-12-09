@@ -1400,3 +1400,19 @@ def test_builder_rejects_bad_speed(velocity):
 def test_builder_rejects_bad_tyre_life(tyre_life):
     with pytest.raises(ValueError, match="tyre life for small_cars must be positive"):
         build_voc_output(**_builder_args(TL=tyre_life))
+
+
+@pytest.mark.parametrize("module, vt", [(hcv, "hcv"), (mcv, "mcv")])
+def test_heavy_diesel_below_zero_is_set_to_zero_with_a_warning(module, vt):
+    # A very high pwr makes the IRC diesel equation negative: the value is 0 and a warning is given
+    with pytest.warns(UserWarning, match="diesel equation"):
+        out = module.compute_voc(model_input(vt, "2L", 7.0, 2000, 0.0, 0.0, pwr=60))
+    assert out["VOC_summary"]["distance_related"]["fuel_consumption"]["diesel"] == 0
+
+
+@pytest.mark.parametrize("module, vt", [(hcv, "hcv"), (mcv, "mcv")])
+def test_heavy_diesel_with_usual_pwr_has_no_warning(module, vt):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = module.compute_voc(model_input(vt, "2L", 7.0, 2000, 0.0, 0.0, pwr=8))
+    assert out["VOC_summary"]["distance_related"]["fuel_consumption"]["diesel"] > 0

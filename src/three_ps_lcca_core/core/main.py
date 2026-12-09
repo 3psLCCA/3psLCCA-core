@@ -1,4 +1,5 @@
 import os
+import warnings
 
 from .road_user_cost.main import calculate_road_user_costs
 from .utils.cash_flow import build_cash_flow
@@ -120,7 +121,15 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True):
     else:
         # Calculate RUC normally
         traffic_data = input_data.get("traffic_and_road_data", {})
-        ruc_results = calculate_road_user_costs(traffic_data, wpi, reports)
+        # Keep the calculation warnings (e.g. a fuel equation set to 0) in the results, not only on the console
+        with warnings.catch_warnings(record=True) as calculation_warnings:
+            warnings.simplefilter("always")
+            ruc_results = calculate_road_user_costs(traffic_data, wpi, reports)
+        for calculation_warning in calculation_warnings:
+            message = str(calculation_warning.message)
+            if message not in validation_report["warnings"]:
+                validation_report["warnings"].append(message)
+            warnings.warn(message, calculation_warning.category, stacklevel=2)
 
     # --- 6. Prepare Stage Cost Parameters ---
     stage_params = input_data.get("maintenance_and_stage_parameters", {}).copy()
