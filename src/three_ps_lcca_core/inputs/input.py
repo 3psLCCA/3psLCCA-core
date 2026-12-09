@@ -6,8 +6,24 @@ from typing import Dict, List, Optional
 PERCENT_SUM_TOLERANCE = 0.1
 
 
+def get_value(data, path):
+    """Get the value at a dotted path, for example 'a.b.c'. The error gives the full path,
+    so the user can see where a missing key or a wrong block belongs."""
+    value = data
+    walked = []
+    for key in path.split("."):
+        if not isinstance(value, dict):
+            raise TypeError(f"'{'.'.join(walked) or 'input'}' must be a dict of values, got {value!r}")
+        walked.append(key)
+        if key not in value:
+            raise ValueError(f"Missing the required key '{'.'.join(walked)}'")
+        value = value[key]
+    return value
+
+
 def build_block(block_class, value, name):
-    """Build one input block from its dict, with a clear error for a wrong type or a missing key."""
+    """Build one input block from its dict. name is the full dotted path of the block:
+    every error (missing key, unknown key, wrong type, bad value) starts with it."""
     if not isinstance(value, dict):
         raise TypeError(f"'{name}' must be a dict of values, got {value!r}")
     # Pseudo-code: keep the fields that have no default; report the ones the dict does not have
@@ -15,23 +31,83 @@ def build_block(block_class, value, name):
                      if field.default is MISSING and field.default_factory is MISSING]
     missing_keys = [key for key in required_keys if key not in value]
     if missing_keys:
-        raise ValueError(f"Input is missing the required key '{missing_keys[0]}' in '{name}'")
-    return block_class(**value)
+        raise ValueError(f"Missing the required key '{name}.{missing_keys[0]}'")
+    allowed_keys = [field.name for field in fields(block_class)]
+    unknown_keys = [key for key in value if key not in allowed_keys]
+    if unknown_keys:
+        raise ValueError(f"Unknown key '{name}.{unknown_keys[0]}'. Allowed keys: {', '.join(allowed_keys)}")
+    try:
+        return block_class(**value)
+    except (TypeError, ValueError) as error:
+        raise type(error)(f"{name}: {error}") from None
+
+
+def build_at(block_class, data, path):
+    """Build the block at a dotted path of the input."""
+    return build_block(block_class, get_value(data, path), path)
+
+
+def build_construction(data):
+    """Build construction_costs. Detailed and global input share it."""
+    initial = build_at(InitialConstruction, data, "construction_costs.initial_construction")
+    block = {**get_value(data, "construction_costs"), "initial_construction": initial}
+    return build_block(ConstructionCosts, block, "construction_costs")
+
+
+def build_maintenance(data):
+    """Build maintenance_and_stage_parameters. Detailed and global input share it."""
+    stage = "maintenance_and_stage_parameters.stage_costs"
+    end_of_life = "maintenance_and_stage_parameters.end_of_life_stage_costs.demolition_and_disposal"
+    return MaintenanceAndStageParameters(
+        stage_costs=UseStageCost(
+            routine=Routine(
+                inspection=build_at(RoutineInspection, data, f"{stage}.routine.inspection"),
+                maintenance=build_at(RoutineMaintenance, data, f"{stage}.routine.maintenance"),
+            ),
+            major=Major(
+                inspection=build_at(MajorInspection, data, f"{stage}.major.inspection"),
+                repair=build_at(MajorRepair, data, f"{stage}.major.repair"),
+            ),
+            replacement_of_bearings=build_at(ReplacementCost, data, f"{stage}.replacement_of_bearings"),
+            replacement_of_expansion_joints=build_at(ReplacementCost, data, f"{stage}.replacement_of_expansion_joints"),
+        ),
+        end_of_life_stage_costs=EndOfLifeStageCosts(
+            demolition_and_disposal=build_at(DemolitionDisposal, data, end_of_life)
+        ),
+    )
 
 
 def check_numbers(obj):
     """Every numeric field of a dataclass (and each item of a numeric list) must be a
-    real number: not a bool, not a string, not NaN or infinite. Bool/str fields and
-    nested dataclasses are skipped; None is left to the field's own checks."""
+    real number: not a bool, not a string, not NaN or infinite. A bool field must be
+    True or False, and a str field a string. Nested dataclasses are skipped; None is
+    left to the field's own checks."""
     for f in fields(obj):
         value = getattr(obj, f.name)
-        if f.type in (bool, str) or value is None or is_dataclass(value):
+        if f.type in (bool, str):
+            if not isinstance(value, f.type):
+                expected = "True or False" if f.type is bool else "a string"
+                raise TypeError(f"{f.name} must be {expected}, got {value!r}")
+            continue
+        if value is None or is_dataclass(value):
             continue
         for x in value if isinstance(value, list) else [value]:
             if isinstance(x, bool) or not isinstance(x, (int, float)):
                 raise TypeError(f"{f.name} must be a number, got {x!r}")
             if not math.isfinite(x):
                 raise ValueError(f"{f.name} must be a finite number, got {x}")
+
+
+def check_not_negative(obj, *names):
+    for name in names:
+        if getattr(obj, name) < 0:
+            raise ValueError(f"{name} must be >= 0")
+
+
+def check_positive(obj, *names):
+    for name in names:
+        if getattr(obj, name) <= 0:
+            raise ValueError(f"{name} must be > 0")
 
 
 @dataclass(frozen=True)
@@ -54,28 +130,12 @@ class GeneralParameters:
 
     def __post_init__(self):
         check_numbers(self)
-        if self.service_life_years <= 0:
-            raise ValueError("service_life_years must be > 0")
-
-        if self.analysis_period_years <= 0:
-            raise ValueError("analysis_period_years must be > 0")
+        check_positive(self, "service_life_years", "analysis_period_years")
+        check_not_negative(self, "discount_rate_percent", "inflation_rate_percent", "interest_rate_percent",
+                           "social_cost_of_carbon_per_tco2e", "construction_period_months")
 
         if not (0 <= self.investment_ratio <= 1):
             raise ValueError("investment_ratio must be between 0 and 1")
-
-        for field in [
-            self.discount_rate_percent,
-            self.inflation_rate_percent,
-            self.interest_rate_percent,
-        ]:
-            if field < 0:
-                raise ValueError("Rates cannot be negative")
-
-        if self.social_cost_of_carbon_per_tco2e < 0:
-            raise ValueError("social_cost_of_carbon_per_tco2e must be >= 0")
-
-        if self.construction_period_months < 0:
-            raise ValueError("construction_period_months must be >= 0")
 
         if self.construction_period_months > self.analysis_period_years * 12:
             raise ValueError("construction_period_months cannot exceed the total analysis period")
@@ -89,14 +149,7 @@ class VehicleMetaData:
 
     def __post_init__(self):
         check_numbers(self)
-        if self.vehicles_per_day < 0:
-            raise ValueError("vehicles_per_day must be >= 0")
-
-        if self.kgCO2e_per_km < 0:
-            raise ValueError("kgCO2e_per_km must be >= 0")
-
-        if self.accident_share_percent < 0:
-            raise ValueError("accident_share_percent must be >= 0")
+        check_not_negative(self, "vehicles_per_day", "kgCO2e_per_km", "accident_share_percent")
 
         if self.power_weight_ratio is not None and self.power_weight_ratio <= 0:
             raise ValueError("power_weight_ratio must be > 0")
@@ -113,36 +166,21 @@ class VehicleData:
     hcv: VehicleMetaData
     mcv: VehicleMetaData
 
+    def vehicles(self):
+        return [getattr(self, field.name) for field in fields(self)]
+
+    def total_vehicles_per_day(self):
+        """ADT: the sum of vehicles_per_day of all vehicle types."""
+        return sum(vehicle.vehicles_per_day for vehicle in self.vehicles())
+
     def __post_init__(self):
-        check_numbers(self)
         for heavy in ["hcv", "mcv"]:
             vehicle = getattr(self, heavy)
             if vehicle.vehicles_per_day > 0 and vehicle.power_weight_ratio is None:
                 raise ValueError(f"{heavy} requires power_weight_ratio value when vehicles_per_day > 0")
 
-        total_acc = sum([
-            self.small_cars.accident_share_percent,
-            self.big_cars.accident_share_percent,
-            self.two_wheelers.accident_share_percent,
-            self.ordinary_buses.accident_share_percent,
-            self.deluxe_buses.accident_share_percent,
-            self.lcv.accident_share_percent,
-            self.hcv.accident_share_percent,
-            self.mcv.accident_share_percent,
-        ])
-
-        total_vpd = sum([
-            self.small_cars.vehicles_per_day,
-            self.big_cars.vehicles_per_day,
-            self.two_wheelers.vehicles_per_day,
-            self.ordinary_buses.vehicles_per_day,
-            self.deluxe_buses.vehicles_per_day,
-            self.lcv.vehicles_per_day,
-            self.hcv.vehicles_per_day,
-            self.mcv.vehicles_per_day,
-        ])
-
-        if total_vpd > 0 and abs(total_acc - 100) > PERCENT_SUM_TOLERANCE:
+        total_acc = sum(vehicle.accident_share_percent for vehicle in self.vehicles())
+        if self.total_vehicles_per_day() > 0 and abs(total_acc - 100) > PERCENT_SUM_TOLERANCE:
             raise ValueError(f"Vehicle accident percentages must sum to 100 (±{PERCENT_SUM_TOLERANCE}). Got {total_acc}")
 
 
@@ -154,8 +192,7 @@ class AccidentSeverityDistribution:
 
     def __post_init__(self):
         check_numbers(self)
-        if min(self.minor_percent, self.major_percent, self.fatal_percent) < 0:
-            raise ValueError("Accident severity values must be >= 0")
+        check_not_negative(self, "minor_percent", "major_percent", "fatal_percent")
         # All 0 is not accepted: it would make the human accident cost 0 without a message
         total = self.minor_percent + self.major_percent + self.fatal_percent
         if abs(total - 100) > PERCENT_SUM_TOLERANCE:
@@ -184,29 +221,12 @@ class AdditionalInputs:
                 f"Use [] for no peak hours. Got {self.peak_hour_traffic_fraction_per_hour!r}"
             )
         check_numbers(self)
-        for val in [
-            self.road_rise_m_per_km,
-            self.road_fall_m_per_km,
-            self.additional_reroute_distance_km,
-            self.additional_travel_time_min,
-            self.crash_rate_accidents_per_million_road_km_per_day,
-        ]:
-            if val < 0:
-                raise ValueError("Numeric road_and_detour values must be >= 0")
-
-        if self.carriage_width_in_m <= 0:
-            raise ValueError("carriage_width_in_m must be > 0")
-
-        if self.road_roughness_mm_per_km <= 0:
-            raise ValueError("road_roughness_mm_per_km must be > 0")
-
-        # A crash rate multiplier (FHWA crash modification factor): work zones usually raise it above 1.
-        # 'not x >= 0' (not 'x < 0') so a NaN value is rejected too. The validator warns below 1 and when the value is very high.
-        if not self.work_zone_multiplier >= 0:
-            raise ValueError("work_zone_multiplier must be >= 0")
-
-        if self.hourly_capacity <= 0:
-            raise ValueError("hourly_capacity must be positive")
+        # work_zone_multiplier is a crash rate multiplier (FHWA crash modification factor);
+        # the validator warns below 1 and when the value is very high
+        check_not_negative(self, "road_rise_m_per_km", "road_fall_m_per_km", "additional_reroute_distance_km",
+                           "additional_travel_time_min", "crash_rate_accidents_per_million_road_km_per_day",
+                           "work_zone_multiplier")
+        check_positive(self, "carriage_width_in_m", "road_roughness_mm_per_km", "hourly_capacity")
 
         for v in self.peak_hour_traffic_fraction_per_hour:
             if not (0 < v <= 1):
@@ -237,12 +257,6 @@ class TrafficAndRoadData:
 # carbon in kgCO2e (converted with social_cost_of_carbon_per_tco2e).
 
 
-def check_not_negative(obj, *names):
-    for name in names:
-        if getattr(obj, name) < 0:
-            raise ValueError(f"{name} must be >= 0")
-
-
 @dataclass(frozen=True)
 class RoutineInspection:
     cost_per_inspection: float
@@ -251,8 +265,7 @@ class RoutineInspection:
     def __post_init__(self):
         check_numbers(self)
         check_not_negative(self, "cost_per_inspection")
-        if self.interval_in_years <= 0:
-            raise ValueError("interval_in_years must be > 0")
+        check_positive(self, "interval_in_years")
 
 
 @dataclass(frozen=True)
@@ -264,8 +277,7 @@ class RoutineMaintenance:
     def __post_init__(self):
         check_numbers(self)
         check_not_negative(self, "cost_per_maintenance", "kgCO2e_per_maintenance")
-        if self.interval_in_years <= 0:
-            raise ValueError("interval_in_years must be > 0")
+        check_positive(self, "interval_in_years")
 
 @dataclass(frozen=True)
 class Routine:
@@ -280,8 +292,7 @@ class MajorInspection:
     def __post_init__(self):
         check_numbers(self)
         check_not_negative(self, "cost_per_inspection")
-        if self.interval_in_years <= 0:
-            raise ValueError("interval_in_years must be > 0")
+        check_positive(self, "interval_in_years")
 
 
 @dataclass(frozen=True)
@@ -294,10 +305,7 @@ class MajorRepair:
     def __post_init__(self):
         check_numbers(self)
         check_not_negative(self, "cost_per_repair", "kgCO2e_per_repair")
-        if self.interval_in_years <= 0:
-            raise ValueError("interval_in_years must be > 0")
-        if self.duration_in_months <= 0:
-            raise ValueError("duration_in_months must be > 0")
+        check_positive(self, "interval_in_years", "duration_in_months")
 
 @dataclass(frozen=True)
 class Major:
@@ -313,10 +321,7 @@ class ReplacementCost:
     def __post_init__(self):
         check_numbers(self)
         check_not_negative(self, "cost_per_replacement")
-        if self.interval_in_years <= 0:
-            raise ValueError("interval_in_years must be > 0")
-        if self.duration_in_days <= 0:
-            raise ValueError("duration_in_days must be > 0")
+        check_positive(self, "interval_in_years", "duration_in_days")
 
 
 @dataclass(frozen=True)
@@ -373,14 +378,6 @@ class ConstructionCosts:
             raise TypeError("total_scrap_value_after_demolition must be a number, got None")
         check_not_negative(self, "total_scrap_value_after_demolition")
 
-    @classmethod
-    def from_dict(cls, data: Dict):
-        if not isinstance(data, dict):
-            raise TypeError(f"'construction_costs' must be a dict of values, got {data!r}")
-        data = dict(data)
-        data["initial_construction"] = build_block(InitialConstruction, data["initial_construction"], 'initial_construction')
-        return build_block(cls, data, "construction_costs")
-
 
 @dataclass(frozen=True)
 class InputMetaData:
@@ -402,58 +399,37 @@ class InputMetaData:
 
     @classmethod
     def from_dict(cls, data: Dict):
-        # One place turns a missing key anywhere in the input into a clear error, not a raw KeyError
-        try:
-            return cls._from_dict(data)
-        except KeyError as error:
-            raise ValueError(f"Input is missing the required key '{error.args[0]}'") from error
-
-    @classmethod
-    def _from_dict(cls, data: Dict):
-
-        general_parameters = build_block(GeneralParameters, data['general_parameters'], 'general_parameters')
-
-        # ADT gate: only validate traffic sub-blocks when total traffic is non-zero
-        vehicle_data_raw = data.get('traffic_and_road_data', {}).get('vehicle_data', {})
-        if not isinstance(vehicle_data_raw, dict) or not all(isinstance(v, dict) for v in vehicle_data_raw.values()):
-            raise TypeError("traffic_and_road_data -> vehicle_data must map each vehicle code to a dict")
-        # Any non-zero count (not the total): +5 and -5 add up to 0 but must still be validated, and rejected.
-        # != 0 (not > 0) so a NaN or negative count is validated too
-        any_traffic = any(v.get('vehicles_per_day', 0) != 0 for v in vehicle_data_raw.values())
-
-        if any_traffic:
-            vehicle_data = VehicleData(
-                **{k: build_block(VehicleMetaData, v, k) for k, v in data['traffic_and_road_data']['vehicle_data'].items()}
+        general_parameters = build_at(GeneralParameters, data, "general_parameters")
+        if "traffic_and_road_data" not in data:
+            raise ValueError(
+                "Detailed mode (use_global_road_user_calculations=False) requires the "
+                "'traffic_and_road_data' block. Set the flag to True to use "
+                "daily_road_user_cost_with_vehicular_emissions."
             )
+        vehicles = "traffic_and_road_data.vehicle_data"
+        vehicle_data_raw = get_value(data, vehicles)
+        if not isinstance(vehicle_data_raw, dict):
+            raise TypeError(f"'{vehicles}' must be a dict of values, got {vehicle_data_raw!r}")
+        # Pseudo-code: build each vehicle block, then the block of all 8 vehicles
+        vehicle_data = build_block(VehicleData, {
+            code: build_block(VehicleMetaData, vehicle, f"{vehicles}.{code}")
+            for code, vehicle in vehicle_data_raw.items()
+        }, vehicles)
+
+        # ADT gate: with no traffic the road and accident blocks are not needed or checked
+        traffic_data = None
+        if vehicle_data.total_vehicles_per_day() > 0:
             traffic_data = TrafficAndRoadData(
                 vehicle_data=vehicle_data,
-                accident_severity_distribution=build_block(AccidentSeverityDistribution, data['traffic_and_road_data']['accident_severity_distribution'], 'accident_severity_distribution'),
-                road_and_detour=build_block(AdditionalInputs, data['traffic_and_road_data']['road_and_detour'], 'road_and_detour')
-            )
-        else:
-            traffic_data = None
-
-        maintenance_data = MaintenanceAndStageParameters(
-            stage_costs=UseStageCost(
-                routine=Routine(
-                    inspection=build_block(RoutineInspection, data['maintenance_and_stage_parameters']['stage_costs']['routine']['inspection'], 'routine inspection'),
-                    maintenance=build_block(RoutineMaintenance, data['maintenance_and_stage_parameters']['stage_costs']['routine']['maintenance'], 'maintenance')
+                accident_severity_distribution=build_at(
+                    AccidentSeverityDistribution, data, "traffic_and_road_data.accident_severity_distribution"
                 ),
-                major=Major(
-                    inspection=build_block(MajorInspection, data['maintenance_and_stage_parameters']['stage_costs']['major']['inspection'], 'major inspection'),
-                    repair=build_block(MajorRepair, data['maintenance_and_stage_parameters']['stage_costs']['major']['repair'], 'repair')
-                ),
-                replacement_of_bearings=build_block(ReplacementCost, data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_bearings'], 'replacement_of_bearings'),
-                replacement_of_expansion_joints=build_block(ReplacementCost, data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_expansion_joints'], 'replacement_of_expansion_joints'),
-            ),
-            end_of_life_stage_costs=EndOfLifeStageCosts(
-                demolition_and_disposal=build_block(DemolitionDisposal, data['maintenance_and_stage_parameters']['end_of_life_stage_costs']['demolition_and_disposal'], 'demolition_and_disposal')
+                road_and_detour=build_at(AdditionalInputs, data, "traffic_and_road_data.road_and_detour"),
             )
-        )
 
         return cls(
             general_parameters=general_parameters,
-            construction_costs=ConstructionCosts.from_dict(data['construction_costs']),
-            maintenance_and_stage_parameters=maintenance_data,
+            construction_costs=build_construction(data),
+            maintenance_and_stage_parameters=build_maintenance(data),
             traffic_and_road_data=traffic_data
         )

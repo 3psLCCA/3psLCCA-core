@@ -1025,11 +1025,16 @@ def test_adjusted_costs_skips_zero_adt_and_missing_base():
     assert res["time_total"]["IT"] == pytest.approx(e["t_it"], **APPROX)
 
 
-def test_adjusted_costs_rejects_non_bool_free_flow():
-    ti = congestion_input()
-    ti["road_and_detour"]["force_free_flow_off_peak"] = "yes"
-    with pytest.raises(ValueError):
-        calculate_total_adjusted_costs(A_SYNTH, ti)
+def test_input_rejects_non_bool_free_flow():
+    # Checked once, in the input block (before: again in the congestion calculator)
+    import copy
+    from fixed_inputs.Input import Input
+    from three_ps_lcca_core.inputs.input import InputMetaData
+
+    data = copy.deepcopy(Input)
+    data["traffic_and_road_data"]["road_and_detour"]["force_free_flow_off_peak"] = "yes"
+    with pytest.raises(TypeError, match="force_free_flow_off_peak must be True or False"):
+        InputMetaData.from_dict(data)
 
 
 # ===========================================================================

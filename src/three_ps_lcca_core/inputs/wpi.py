@@ -2,12 +2,7 @@ import warnings
 from dataclasses import dataclass, asdict
 from typing import Dict, Optional
 
-from three_ps_lcca_core.inputs.input import check_numbers
-
-VEHICLES = [
-    "small_cars", "big_cars", "two_wheelers", "ordinary_buses",
-    "deluxe_buses", "lcv", "hcv", "mcv",
-]
+from three_ps_lcca_core.inputs.input import build_block, check_numbers, get_value
 
 
 @dataclass(frozen=True)
@@ -72,16 +67,10 @@ class WPIMetaData:
 
     @classmethod
     def from_dict(cls, data: Dict):
-        if "WPI" not in data:
-            raise KeyError("WPI data missing 'WPI' block")
-        wpi_raw = data["WPI"]
-        vehicles = {}
-        for v in VEHICLES:
-            if v not in wpi_raw:
-                raise KeyError(f"WPI block missing vehicle: '{v}'")
-            try:
-                vehicles[v] = VehicleWPI(**wpi_raw[v])
-            except TypeError as e:
-                raise TypeError(f"WPI['{v}']: {e}") from None
+        vehicles_raw = get_value(data, "WPI")
+        if not isinstance(vehicles_raw, dict):
+            raise TypeError(f"'WPI' must be a dict of values, got {vehicles_raw!r}")
+        # Pseudo-code: build the indices of each vehicle, then the block of all 8 vehicles
+        vehicles = {code: build_block(VehicleWPI, value, f"WPI.{code}") for code, value in vehicles_raw.items()}
         # year is optional metadata: None when it is left out
-        return cls(year=data.get("year"), WPI=WPIBlock(**vehicles))
+        return cls(year=data.get("year"), WPI=build_block(WPIBlock, vehicles, "WPI"))

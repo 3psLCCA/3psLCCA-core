@@ -303,19 +303,16 @@ def test_road_user_cost_zero_adt_gives_zero_accident_cost(example):
 
 
 @pytest.mark.parametrize("vehicle", ["small_cars", "hcv"])
-def test_validator_checks_severity_wpi_of_every_vehicle(vehicle):
+def test_missing_severity_wpi_of_any_vehicle_is_an_error(vehicle):
     # Every row is used in the weighted factor, so a missing severity in any row is reported
     from fixed_inputs.Input import Input
     from fixed_inputs.wpi import wpi
-    from three_ps_lcca_core.core.utils.input_validator import ironclad_validator
-    from three_ps_lcca_core.core.utils.list_suggestions import get_IRC_standard_suggestions
+    from three_ps_lcca_core.core.main import run_full_lcc_analysis
 
-    suggestions = get_IRC_standard_suggestions()
-    assert ironclad_validator(copy.deepcopy(Input), suggestions, wpi)["errors"] == []
     broken = copy.deepcopy(wpi)
     del broken["WPI"][vehicle]["fatal"]
-    errors = ironclad_validator(copy.deepcopy(Input), suggestions, broken)["errors"]
-    assert errors == [f"WPI Error: Missing medical cost index for severity 'fatal' of vehicle '{vehicle}'."]
+    with pytest.raises(ValueError, match=f"Missing the required key 'WPI.{vehicle}.fatal'"):
+        run_full_lcc_analysis(copy.deepcopy(Input), wpi=broken, report=False)
 
 
 @pytest.mark.parametrize("multiplier, warned", [

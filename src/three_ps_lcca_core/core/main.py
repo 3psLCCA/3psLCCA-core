@@ -11,7 +11,7 @@ from .utils.report_file import write_json
 from .utils.dump_to_file import dump_to_file
 from .utils.list_suggestions import get_IRC_standard_suggestions
 from .utils.input_validator import ironclad_validator
-from three_ps_lcca_core.inputs.input import InputMetaData
+from three_ps_lcca_core.inputs.input import InputMetaData, get_value
 from three_ps_lcca_core.inputs.input_global import InputGlobalMetaData
 from three_ps_lcca_core.inputs.wpi import WPIMetaData, year_warning
 
@@ -55,45 +55,37 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True, debug_
     # --- 1. Load standard suggestions for validation ---
     suggestions = get_IRC_standard_suggestions()
 
-    # --- 2. Normalise input_data to dict and resolve is_global ---
+    # --- 2. Check the input once, then work only on the checked copy as a dict ---
     if isinstance(input_data, dict):
-        gp = input_data.get("general_parameters")
-        if gp is None:
-            raise ValueError("Missing 'general_parameters' block.")
-        if not isinstance(gp, dict):
-            raise TypeError("'general_parameters' must be a dict.")
-
-        is_global = gp.get("use_global_road_user_calculations")
-
-        if is_global is True:
-            InputGlobalMetaData.from_dict(input_data)  # validate structure early
-        elif is_global is False:
-            InputMetaData.from_dict(input_data)  # validate structure early
-        else:
-            raise ValueError(
-                "'use_global_road_user_calculations' must be True or False."
-            )
-
+        flag = "general_parameters.use_global_road_user_calculations"
+        is_global = get_value(input_data, flag)
+        if not isinstance(is_global, bool):
+            raise TypeError(f"'{flag}' must be True or False, got {is_global!r}")
+        input_class = InputGlobalMetaData if is_global else InputMetaData
+        # The checked copy has no traffic block in global mode, so warn here that it is ignored
+        ignored_traffic_block = is_global and "traffic_and_road_data" in input_data
+        input_data = input_class.from_dict(input_data)
     elif isinstance(input_data, (InputMetaData, InputGlobalMetaData)):
-        is_global = isinstance(input_data, InputGlobalMetaData)
-        input_data = input_data.to_dict()
-
+        ignored_traffic_block = False
     else:
         raise TypeError(
             "input_data must be a dict, InputMetaData, or InputGlobalMetaData."
         )
+    is_global = isinstance(input_data, InputGlobalMetaData)
+    input_data = input_data.to_dict()
 
-    # --- 3. Normalise wpi to dict ---
+    # --- 3. Check wpi once, then use the checked copy as a dict ---
+    # Only detailed mode with traffic uses wpi: a wpi that is not used is ignored, not checked
+    uses_wpi = input_data.get("traffic_and_road_data") is not None
+    if not uses_wpi:
+        wpi = None
     if isinstance(wpi, dict):
-        WPIMetaData.from_dict(
-            wpi
-        )  # validate structure early; dict form is retained downstream
-    elif isinstance(wpi, WPIMetaData):
+        wpi = WPIMetaData.from_dict(wpi)
+    if isinstance(wpi, WPIMetaData):
         wpi = wpi.to_dict()
     elif wpi is not None:
         raise TypeError("wpi must be a dict or WPIMetaData instance.")
-    # wpi=None is valid: when is_global=True, eval_wpi=False so wpi is never inspected;
-    # when is_global=False, eval_wpi=True and the validator will raise if wpi is required but absent.
+    # wpi=None is an error only when wpi is used: the validator reports it
 
     # --- 3b. Dump all normalised inputs for debugging ---
     if debug:
@@ -108,15 +100,12 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True, debug_
         )
 
     # --- 4. Validate Input ---
-    # eval_wpi=False when is_global is True — WPI is not needed and may not be provided
-    validation_report = ironclad_validator(
-        input_data, suggestions, wpi, eval_wpi=not is_global
-    )
+    validation_report = ironclad_validator(input_data, suggestions, wpi)
 
     if validation_report["errors"]:
-        raise ValueError(
-            f"Input validation failed with errors:\n{validation_report['errors']}"
-        )
+        raise ValueError("Input validation failed:\n" + "\n".join(validation_report["errors"]))
+    if ignored_traffic_block:
+        validation_report["warnings"].append("Global mode enabled. traffic_and_road_data will be ignored.")
 
     # Also keep the WPI year warning in the results, not only on the console
     if wpi is not None:
@@ -127,13 +116,11 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True, debug_
     # --- 5. Calculate or fetch RUC ---
     if is_global:
         # Use provided RUC from input_data
-        ruc_results = input_data.get(
-            "daily_road_user_cost_with_vehicular_emissions", {}
-        )
+        ruc_results = input_data["daily_road_user_cost_with_vehicular_emissions"]
 
     else:
         # Calculate RUC normally
-        traffic_data = input_data.get("traffic_and_road_data", {})
+        traffic_data = input_data["traffic_and_road_data"]
         # Keep the calculation warnings (e.g. a fuel equation set to 0) in the results, not only on the console
         with warnings.catch_warnings(record=True) as calculation_warnings:
             warnings.simplefilter("always")
@@ -145,8 +132,8 @@ def run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True, debug_
             warnings.warn(message, calculation_warning.category, stacklevel=2)
 
     # --- 6. Prepare Stage Cost Parameters ---
-    stage_params = input_data.get("maintenance_and_stage_parameters", {}).copy()
-    stage_params["general"] = input_data.get("general_parameters", {})
+    stage_params = dict(input_data["maintenance_and_stage_parameters"])
+    stage_params["general"] = input_data["general_parameters"]
 
     # Construction costs plus RUC results (a copy: input_data is not changed)
     construction_costs = dict(input_data["construction_costs"])

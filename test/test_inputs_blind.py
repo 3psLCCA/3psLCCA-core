@@ -696,7 +696,7 @@ TRAFFIC = [
     # ASSUMPTION: a missing vehicle class with zero traffic and zero accidents is equivalent to absent
     case("vehicle-missing-mcv", "L", [(VD + ("mcv",), DEL)], RAISE),  # every vehicle type is required
     case("vehicle-missing-small_cars", "L", [(VD + ("small_cars",), DEL)], RAISE),
-    case("vehicle-data-empty", "L", [(VD, {})], OK),  # no vehicles = zero traffic: road user costs skipped
+    case("vehicle-data-empty", "L", [(VD, {})], RAISE),  # all 8 vehicle types are required, also with no traffic
     case("vehicle-entry-None", "L", [(VD + ("lcv",), None)], RAISE),
     # additional inputs
     case("carriageway-unknown-9L", "L", [(AI + ("alternate_road_lane_type",), "9L")], RAISE),
@@ -743,7 +743,7 @@ TRAFFIC = [
     case("wpi-nan-factor", "L", [], RAISE,
          wpi={"year": 2024, "WPI": {k: ({**v, "vot_cost": NAN} if k == "lcv" else v) for k, v in WPI["WPI"].items()}}),
     case("wpi-not-a-dict", "L", [], RAISE, wpi="2024"),
-    case("wpi-extra-vehicle", "L", [], OK,
+    case("wpi-extra-vehicle", "L", [], RAISE,  # an unknown key is rejected, as in every block
          wpi={"year": 2024, "WPI": {**WPI["WPI"], "tractor": WPI["WPI"]["hcv"]}}),
 ]
 
@@ -964,7 +964,7 @@ def test_missing_key_gives_a_clear_error(mode, path):
     for key in path[:-1]:
         block = block[key]
     del block[path[-1]]
-    with pytest.raises(ValueError, match=f"missing the required key '{path[-1]}'"):
+    with pytest.raises(ValueError, match=f"Missing the required key '{'.'.join(path)}'"):
         run_full_lcc_analysis(data, wpi=WPI, report=False)
 
 
@@ -991,7 +991,7 @@ def test_missing_field_inside_a_block_gives_a_clear_error():
     # Before: Python's "missing 1 required positional argument: 'cost'"
     data = copy.deepcopy(Input)
     del data["construction_costs"]["initial_construction"]["cost"]
-    with pytest.raises(ValueError, match="missing the required key 'cost' in 'initial_construction'"):
+    with pytest.raises(ValueError, match="Missing the required key 'construction_costs.initial_construction.cost'"):
         run_full_lcc_analysis(data, wpi=WPI, report=False)
 
 
@@ -1003,7 +1003,7 @@ def test_block_that_is_not_a_dict_gives_a_clear_error(key):
         data["construction_costs"][key] = 5
     else:
         data["maintenance_and_stage_parameters"]["stage_costs"][key] = 5
-    with pytest.raises(TypeError, match=f"'{key}' must be a dict of values, got 5"):
+    with pytest.raises(TypeError, match=rf"\.{key}' must be a dict of values, got 5"):
         run_full_lcc_analysis(data, wpi=WPI, report=False)
 
 
@@ -1022,3 +1022,39 @@ def test_debug_dir_puts_the_debug_files_in_that_folder(tmp_path, monkeypatch):
 def test_debug_dir_that_is_not_a_path_gives_a_clear_error():
     with pytest.raises(TypeError, match="debug_dir must be a folder path"):
         run_full_lcc_analysis(copy.deepcopy(Input), wpi=WPI, debug=True, debug_dir=5)
+
+
+@pytest.mark.parametrize("stage_costs,message", [
+    # A key at the wrong level: the error shows where it belongs
+    ({"routine": {}, "inspection": {}}, "Missing the required key 'maintenance_and_stage_parameters.stage_costs.routine.inspection'"),
+    # A list in place of a dict: before, Python's "list indices must be integers or slices, not str"
+    ([], "'maintenance_and_stage_parameters.stage_costs' must be a dict of values, got"),
+])
+def test_nested_block_error_gives_the_full_path(stage_costs, message):
+    data = copy.deepcopy(Input)
+    data["maintenance_and_stage_parameters"]["stage_costs"] = stage_costs
+    with pytest.raises((ValueError, TypeError), match=message):
+        run_full_lcc_analysis(data, wpi=WPI, report=False)
+
+
+def _zero_traffic_input():
+    data = copy.deepcopy(Input)
+    for vehicle in data["traffic_and_road_data"]["vehicle_data"].values():
+        vehicle["vehicles_per_day"] = 0
+    return data
+
+
+@pytest.mark.parametrize("data_maker", [lambda: copy.deepcopy(Input_global), _zero_traffic_input])
+def test_wpi_that_is_not_used_is_not_checked(data_maker):
+    # Global mode and ADT = 0 do not use wpi, so a bad wpi must not stop the run
+    bad_wpi = copy.deepcopy(WPI)
+    bad_wpi["WPI"]["lcv"]["petrol"] = -1
+    bad_wpi["WPI"]["unknown_vehicle"] = {}
+    run_full_lcc_analysis(data_maker(), wpi=bad_wpi, report=False)
+
+
+def test_wpi_that_is_used_is_checked():
+    bad_wpi = copy.deepcopy(WPI)
+    bad_wpi["WPI"]["lcv"]["petrol"] = -1
+    with pytest.raises(ValueError, match="WPI.lcv: petrol must be > 0"):
+        run_full_lcc_analysis(copy.deepcopy(Input), wpi=bad_wpi, report=False)

@@ -39,11 +39,11 @@ def _r(general):
     return (1 + general["inflation_rate_percent"] / 100) / (1 + general["discount_rate_percent"] / 100)
 
 
-def _demolition_months(stage_params):
+def demolition_months(stage_params):
     return stage_params["end_of_life_stage_costs"]["demolition_and_disposal"]["duration_in_months"]
 
 
-def _intervals(stage_params):
+def activity_intervals(stage_params):
     """Use-stage activity -> interval in years."""
     use = stage_params["stage_costs"]
     return {
@@ -66,7 +66,7 @@ def schedule(stage_params):
         service_life=general["service_life_years"],
         construction_period=general["construction_period_months"] / 12,
     )
-    demolition = _demolition_months(stage_params) / 12
+    demolition = demolition_months(stage_params) / 12
     dem = demolition_spwi(**common, demolition_duration_years=demolition, debug=True)
 
     years = {
@@ -75,7 +75,7 @@ def schedule(stage_params):
         "reconstruction": list(dem["reconstruction_breakdown"]),
         "final_demolition": list(dem["final_demolition_breakdown"]),
     }
-    for activity, interval in _intervals(stage_params).items():
+    for activity, interval in activity_intervals(stage_params).items():
         pwf = sum_of_present_worth_factor(**common, interval=interval,
                                           demolition_duration=demolition, debug=True)
         years[activity] = list(pwf["breakdown"]["year_to_pwf"])
@@ -118,8 +118,8 @@ def resolve_schedule(stage_params, tables=None):
     timeline = dict(sorted(timeline.items()))
 
     if tables is not None:
-        intervals = _intervals(stage_params)
-        tables["inputs"] = table("inputs", inputs_rows(general, _demolition_months(stage_params), r))
+        intervals = activity_intervals(stage_params)
+        tables["inputs"] = table("inputs", inputs_rows(general, demolition_months(stage_params), r))
         tables["activities"] = table("activities", [
             activity_row(a, intervals.get(a), v["closure_days"], len(v["years"]), len(v["dropped_years"]),
                          v["spwf"])

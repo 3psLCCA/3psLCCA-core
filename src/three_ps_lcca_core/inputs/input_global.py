@@ -2,21 +2,16 @@ from dataclasses import dataclass, asdict
 from typing import Dict
 
 from three_ps_lcca_core.inputs.input import (
+    build_at,
     build_block,
+    build_construction,
+    build_maintenance,
+    check_not_negative,
     check_numbers,
+    get_value,
     GeneralParameters,
     ConstructionCosts,
     MaintenanceAndStageParameters,
-    UseStageCost,
-    Routine,
-    RoutineInspection,
-    RoutineMaintenance,
-    Major,
-    MajorInspection,
-    MajorRepair,
-    ReplacementCost,
-    EndOfLifeStageCosts,
-    DemolitionDisposal
 )
 
 @dataclass(frozen=True)
@@ -25,8 +20,7 @@ class TotalCarbonEmission:
 
     def __post_init__(self):
         check_numbers(self)
-        if self.total_emission_kgCO2e < 0:
-            raise ValueError("total_emission_kgCO2e must be >= 0")
+        check_not_negative(self, "total_emission_kgCO2e")
 
 @dataclass(frozen=True)
 class DailyRoadUserCost:
@@ -35,8 +29,7 @@ class DailyRoadUserCost:
 
     def __post_init__(self):
         check_numbers(self)
-        if self.total_daily_ruc < 0:
-            raise ValueError("total_daily_ruc must be >= 0")
+        check_not_negative(self, "total_daily_ruc")
 
 @dataclass(frozen=True)
 class InputGlobalMetaData:
@@ -56,50 +49,22 @@ class InputGlobalMetaData:
 
     @classmethod
     def from_dict(cls, data: Dict):
-        # One place turns a missing key anywhere in the input into a clear error, not a raw KeyError
-        try:
-            return cls._from_dict(data)
-        except KeyError as error:
-            raise ValueError(f"Input is missing the required key '{error.args[0]}'") from error
+        general_parameters = build_at(GeneralParameters, data, "general_parameters")
 
-    @classmethod
-    def _from_dict(cls, data: Dict):
-
-        general_parameters = build_block(GeneralParameters, data['general_parameters'], 'general_parameters')
-
-        if 'daily_road_user_cost_with_vehicular_emissions' not in data:
+        ruc = "daily_road_user_cost_with_vehicular_emissions"
+        if ruc not in data:
             raise ValueError(
                 "Global mode (use_global_road_user_calculations=True) requires the "
-                "'daily_road_user_cost_with_vehicular_emissions' block. "
-                "Set the flag to False to use traffic_and_road_data."
+                f"'{ruc}' block. Set the flag to False to use traffic_and_road_data."
             )
-
-        daily_ruc = DailyRoadUserCost(
-            total_daily_ruc=data['daily_road_user_cost_with_vehicular_emissions']['total_daily_ruc'],
-            total_carbon_emission=build_block(TotalCarbonEmission, data['daily_road_user_cost_with_vehicular_emissions']['total_carbon_emission'], 'total_carbon_emission')
-        )
-
-        maintenance_data = MaintenanceAndStageParameters(
-            stage_costs=UseStageCost(
-                routine=Routine(
-                    inspection=build_block(RoutineInspection, data['maintenance_and_stage_parameters']['stage_costs']['routine']['inspection'], 'routine inspection'),
-                    maintenance=build_block(RoutineMaintenance, data['maintenance_and_stage_parameters']['stage_costs']['routine']['maintenance'], 'maintenance')
-                ),
-                major=Major(
-                    inspection=build_block(MajorInspection, data['maintenance_and_stage_parameters']['stage_costs']['major']['inspection'], 'major inspection'),
-                    repair=build_block(MajorRepair, data['maintenance_and_stage_parameters']['stage_costs']['major']['repair'], 'repair')
-                ),
-                replacement_of_bearings=build_block(ReplacementCost, data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_bearings'], 'replacement_of_bearings'),
-                replacement_of_expansion_joints=build_block(ReplacementCost, data['maintenance_and_stage_parameters']['stage_costs']['replacement_of_expansion_joints'], 'replacement_of_expansion_joints'),
-            ),
-            end_of_life_stage_costs=EndOfLifeStageCosts(
-                demolition_and_disposal=build_block(DemolitionDisposal, data['maintenance_and_stage_parameters']['end_of_life_stage_costs']['demolition_and_disposal'], 'demolition_and_disposal')
-            )
+        total_carbon_emission = build_at(TotalCarbonEmission, data, f"{ruc}.total_carbon_emission")
+        daily_ruc = build_block(
+            DailyRoadUserCost, {**get_value(data, ruc), "total_carbon_emission": total_carbon_emission}, ruc
         )
 
         return cls(
             general_parameters=general_parameters,
-            construction_costs=ConstructionCosts.from_dict(data['construction_costs']),
+            construction_costs=build_construction(data),
             daily_road_user_cost_with_vehicular_emissions=daily_ruc,
-            maintenance_and_stage_parameters=maintenance_data
+            maintenance_and_stage_parameters=build_maintenance(data)
         )

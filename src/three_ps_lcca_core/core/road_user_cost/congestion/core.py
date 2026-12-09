@@ -5,30 +5,10 @@ from ..vehicle_operation_cost.report import table, r
 from ..carriage_width_info.carriagewayStandards import CarriagewayStandards
 
 
-def validate_new(a, Traffic_Input):
-    """
-    Validates input data including the new free-flow toggle.
-    """
-    errors = []
-    # ... (Keep existing validation for 'a', lane_type, and hourly_dist) ...
-
-    additional_inputs = Traffic_Input.get("road_and_detour", {})
-
-    # Validate the new boolean toggle
-    free_flow_toggle = additional_inputs.get(c.FORCE_FREE_FLOW_OFF_PEAK, False)
-    if not isinstance(free_flow_toggle, bool):
-        errors.append(f"{c.FORCE_FREE_FLOW_OFF_PEAK} must be a boolean.")
-
-    if errors:
-        raise ValueError("\n".join(errors))
-    return True
-
-
 def calculate_total_adjusted_costs(a, Traffic_Input, tables=None):
     """
     Calculates costs with an optional override for off-peak congestion factors.
     """
-    validate_new(a, Traffic_Input)
     report = tables is not None
 
     add_in = Traffic_Input["road_and_detour"]
