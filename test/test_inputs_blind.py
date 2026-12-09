@@ -631,6 +631,10 @@ def peak(vals):
 
 TRAFFIC = [
     case("adt-all-zero", "L", all_traffic_zero(), OK),
+    # ADT gate: with no traffic the road and accident blocks can be left out
+    case("adt-zero-blocks-omitted", "L", all_traffic_zero() + [(AI, DEL), (SEV, DEL)], OK),
+    case("adt-zero-road-omitted", "L", all_traffic_zero() + [(AI, DEL)], OK),
+    case("adt-positive-road-omitted", "L", [(AI, DEL)], RAISE),
     case("adt-one-zero", "L", [(VD + ("small_cars", "vehicles_per_day"), 0)], OK),
     case("adt-float", "L", [(VD + ("small_cars", "vehicles_per_day"), 7271.5)], OK),
     case("adt-huge", "L", [(VD + ("small_cars", "vehicles_per_day"), 1e9)], EITHER),

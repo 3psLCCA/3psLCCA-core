@@ -170,4 +170,5 @@ def test_road_user_cost_zero_adt_gives_zero_emission(example):
         v["vehicles_per_day"] = 0
     tce = calculate_road_user_costs(ti, wpi)["total_carbon_emission"]
     assert tce["total_emission_kgCO2e"] == 0
-    assert tce["distance_per_day_km"] == ti["road_and_detour"]["additional_reroute_distance_km"]
+    # With ADT = 0 the road block is not read, so no distance is used
+    assert tce["distance_per_day_km"] == 0.0

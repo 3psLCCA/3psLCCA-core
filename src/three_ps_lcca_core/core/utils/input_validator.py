@@ -108,7 +108,6 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
     # InputMetaData.from_dict keeps no traffic block when all counts are 0: the same as ADT = 0
     if trd is None:
         return report
-    add_in = trd["road_and_detour"]
     veh_data = trd["vehicle_data"]
 
     # --------------------------------------------------
@@ -118,6 +117,8 @@ def ironclad_validator(input, suggestions, wpi=None, eval_wpi=True):
     total_adt = sum(v.get("vehicles_per_day", 0) for v in veh_data.values())
     if total_adt == 0:
         return report
+    # Read after the ADT check: with ADT = 0 the road and accident blocks can be left out
+    add_in = trd["road_and_detour"]
 
     # --------------------------------------------------
     # 1. Suggestion Sync – Carriageway Code

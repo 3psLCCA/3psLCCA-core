@@ -19,13 +19,12 @@ def calculate_road_user_costs(traffic_input, wpi, reports=None):
     report = reports is not None
     if traffic_input is None:
         # InputMetaData.from_dict keeps no traffic block when all counts are 0: the same as ADT = 0
-        additional_rerouting_distance_km = 0.0
         total_adt = 0
     else:
-        additional_rerouting_distance_km = traffic_input["road_and_detour"]["additional_reroute_distance_km"]
         total_adt = sum(v.get("vehicles_per_day", 0) for v in traffic_input["vehicle_data"].values())
 
-    # Short-circuit: ADT = 0 means user opts out of all RUC → return zeros
+    # Short-circuit: ADT = 0 means user opts out of all RUC → return zeros.
+    # The road block is not read here, because with ADT = 0 it can be left out (VALIDATIONS.md, ADT gate)
     if total_adt == 0:
         return {
             "accident_cost": {
@@ -45,10 +44,12 @@ def calculate_road_user_costs(traffic_input, wpi, reports=None):
             "total_carbon_emission": {
                 "total_emission_kgCO2e": 0.0,
                 "unit": "kgCO2e/day",
-                "distance_per_day_km": additional_rerouting_distance_km
+                "distance_per_day_km": 0.0
             },
             "total_daily_ruc": 0.0
         }
+
+    additional_rerouting_distance_km = traffic_input["road_and_detour"]["additional_reroute_distance_km"]
 
     # 1. Accident Cost
     ac_tables = {} if report else None  # accident report tables
