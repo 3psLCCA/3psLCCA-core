@@ -83,7 +83,7 @@ coverage.xml
 !/report/template/
 
 # Example output
-src/examples/from_dict/output.txt
+examples/from_dict/output.txt
 
 # Local agent guidance
 AGENTS.md

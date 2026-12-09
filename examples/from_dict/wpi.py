@@ -151,7 +151,7 @@ wpi = {
     },
 }
 
-# python -m three_ps_lcca_core.Example.wpi
+# python examples/from_dict/wpi.py
 if __name__ == "__main__":
     wpi_metadata = WPIMetaData.from_dict(wpi)
     print(json.dumps(wpi_metadata.to_dict(), indent=4))

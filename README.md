@@ -90,7 +90,7 @@ from three_ps_lcca_core.core.main import run_full_lcc_analysis
 results = run_full_lcc_analysis(input_data, wpi=wpi)
 ```
 
-See `src/examples/` for complete input examples.
+See `examples/` for complete input examples.
 
 ## Using with JavaScript
 
@@ -138,7 +138,7 @@ Load the script, then wait for `threePsLcca.ready`:
   in `<head>`, the page waits for it before it shows.
 - If your site already uses Brython, do not load this script: it has its own copy of Brython.
 - `input` and `wpi` are plain JavaScript objects with the same structure as the Python dictionaries
-  (see `src/examples/`). The result has the same structure as the Python result, with the report
+  (see `examples/`). The result has the same structure as the Python result, with the report
   pages in `result.report`. `lcca.run(input, wpi, false)` gives the result without them: about 24 KB
   of JSON for the example input in place of about 88 KB.
 - The values go between JavaScript and Python as JSON. A dictionary key that is a number in Python

@@ -121,7 +121,7 @@ Input_instance = InputMetaData(
 )
 
 
-# python -m examples.from_metadata.Input
+# python examples/from_metadata/Input.py
 if __name__ == "__main__":
     Input = Input_instance.to_dict()
     print(json.dumps(Input, indent=4))

@@ -18,9 +18,9 @@ from three_ps_lcca_core.core.main import run_full_lcc_analysis, get_IRC_standard
 
 
 # Import user-defined structured inputs
-from examples.from_metadata.Input import Input_instance
-from examples.from_metadata.Input_global import global_input_object
-from examples.from_metadata.wpi import wpi_object
+from Input import Input_instance
+from Input_global import global_input_object
+from wpi import wpi_object
 
 
 # ============================================================
@@ -50,11 +50,11 @@ def execute_analysis(input_data):
 # 2️⃣ MAIN EXECUTION
 # ============================================================
 
-# python -m examples.from_metadata.example
+# python examples/from_metadata/example.py
 if __name__ == "__main__":
 # =======================================================================
     # run file from project root with:
-    # python -m three_ps_lcca_core.examples.example
+    # python examples/from_metadata/example.py   (needs the package installed)
 # ======================================================================
     print("--------------------------------------------------")
     print("Running 3psLCCA Analysis")

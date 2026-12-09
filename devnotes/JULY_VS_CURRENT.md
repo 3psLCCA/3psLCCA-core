@@ -19,7 +19,7 @@ intended changes: clash removal, the new timeline, and the two-wheeler spare par
 
 The input format changed since July: costs were percentages of the construction
 cost, now they are amounts per event. Both runs used the example in
-`src/examples/from_dict/Input.py`, with the July percentages converted to amounts
+`examples/from_dict/Input.py`, with the July percentages converted to amounts
 and these values set on both sides:
 
 | Input | Value |

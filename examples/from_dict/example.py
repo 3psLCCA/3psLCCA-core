@@ -19,9 +19,9 @@ from three_ps_lcca_core.core.main import run_full_lcc_analysis, get_IRC_standard
 
 
 # Import user-defined structured inputs
-from examples.from_dict.Input import Input
-from examples.from_dict.Input_global import Input_global
-from examples.from_dict.wpi import wpi
+from Input import Input
+from Input_global import Input_global
+from wpi import wpi
 
 
 # ============================================================
@@ -51,11 +51,11 @@ def execute_analysis(input_data):
 # 2️⃣ MAIN EXECUTION
 # ============================================================
 
-# python -m examples.from_dict.example
+# python examples/from_dict/example.py
 if __name__ == "__main__":
 # =======================================================================
     # run file from project root with:
-    # python -m three_ps_lcca_core.examples.example
+    # python examples/from_dict/example.py   (needs the package installed)
 # ======================================================================
     print("--------------------------------------------------")
     print("Running 3psLCCA Analysis")

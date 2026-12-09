@@ -96,7 +96,7 @@ global_input_object = InputGlobalMetaData(
 )
 
 
-# python -m examples.from_metadata.Input_global
+# python examples/from_metadata/Input_global.py
 if __name__ == "__main__":
     Input_global = global_input_object.to_dict()
     print(json.dumps(Input_global, indent=4))

@@ -1,6 +1,6 @@
 # 3psLCCA-core — Review TODO Checklist
 
-From a review and stress test of the module, starting from `src/examples/` (2026-10-23).
+From a review and stress test of the module, starting from `examples/` (2026-10-23).
 Tick each box once it's checked or fixed. Every item says **where** the problem is, **what** is wrong, **how to reproduce it**, and **what to decide or do**.
 
 Legend: 🔴 gives wrong numbers silently · 🟠 crash or validation gap · 🟡 needs a check against IRC SP:30 · ⚪ cleanup / docs · ❓ needs your decision
@@ -90,7 +90,7 @@ Legend: 🔴 gives wrong numbers silently · 🟠 crash or validation gap · �
 - **What:** a positive `total_scrap_value` sits inside `economic` next to costs, so summing the block adds the salvage value.
 - **Resolution (section 0):** the convention is that `total_scrap_value` is **negative**, so summing `economic` subtracts it. The engine keeps the input's sign, so the formula is fine. What's wrong is the input side:
   - [ ] Validate `total_scrap_value <= 0` in the program-input checks ([main.py](src/three_ps_lcca_core/core/main.py)), or accept a positive magnitude and negate it once in the engine. Pick one and document it in VALIDATIONS.md. Validation is safer: the engine stays sign-transparent, and a positive value fails loudly instead of being added as a cost.
-  - [ ] Change both examples to `"total_scrap_value": -2164095.02` ([from_dict/example.py:35](src/examples/from_dict/example.py#L35), [from_metadata/example.py:35](src/examples/from_metadata/example.py#L35)).
+  - [ ] Change both examples to `"total_scrap_value": -2164095.02` ([from_dict/example.py:35](examples/from_dict/example.py#L35), [from_metadata/example.py:35](examples/from_metadata/example.py#L35)).
   - [ ] The debug note at line 911 ("This value is negative…") is then correct. Add the same note at the end-of-life breakdown (~line 1000).
   - [ ] Update FAQ C7/D6, which describe it as positive.
 
@@ -139,7 +139,7 @@ Legend: 🔴 gives wrong numbers silently · 🟠 crash or validation gap · �
 ## 3. 🟠 Validation gaps and crashes
 
 ### General parameters — [input.py:19-56](src/three_ps_lcca_core/inputs/input.py#L19-L56)
-- [ ] 3.1 **Analysis period < service life is accepted.** VALIDATIONS.md says it is an error, and `src/examples/from_dict/Input.py` itself uses service life 150 with analysis period 100. **Decided (section 0): add the check** in `GeneralParameters.__post_init__` ([input.py:19-56](src/three_ps_lcca_core/inputs/input.py#L19-L56)): `if analysis_period_years < service_life_years: raise ValueError(...)`. Fix the example first (4.3), or it will stop running.
+- [ ] 3.1 **Analysis period < service life is accepted.** VALIDATIONS.md says it is an error, and `examples/from_dict/Input.py` itself uses service life 150 with analysis period 100. **Decided (section 0): add the check** in `GeneralParameters.__post_init__` ([input.py:19-56](src/three_ps_lcca_core/inputs/input.py#L19-L56)): `if analysis_period_years < service_life_years: raise ValueError(...)`. Fix the example first (4.3), or it will stop running.
 - [ ] 3.2 **Float integers crash.** `interval_in_years = 1.0` or `service_life_years = 75.5` pass validation, then `range()` raises `TypeError` in [present_worth_factor.py:23](src/three_ps_lcca_core/core/stage_cost/utils/present_worth_factor.py#L23). Coerce whole floats to `int` or reject non-integers clearly (GUIs and JSON often send floats).
 - [ ] 3.3 **NaN / inf pass every check** (`nan < 0` is False) → NaN costs. Add an `isfinite` check to every numeric field (general, vehicle, additional inputs, WPI).
 - [ ] 3.4 **`bool` accepted as a number** (`days_per_month=True` → 1). Reject `bool` explicitly.
@@ -168,11 +168,11 @@ Legend: 🔴 gives wrong numbers silently · 🟠 crash or validation gap · �
 
 ---
 
-## 4. 🟠 Examples (`src/examples/`)
+## 4. 🟠 Examples (`examples/`)
 
-- [ ] 4.1 **Crash on a Windows console:** `print("✔ ...")` / `print("✖ ...")` raise `UnicodeEncodeError` under cp1252 — [example.py:54](src/examples/from_dict/example.py#L54), [example.py:58](src/examples/from_dict/example.py#L58) (same in from_metadata). Use plain ASCII or reconfigure stdout.
+- [ ] 4.1 **Crash on a Windows console:** `print("✔ ...")` / `print("✖ ...")` raise `UnicodeEncodeError` under cp1252 — [example.py:54](examples/from_dict/example.py#L54), [example.py:58](examples/from_dict/example.py#L58) (same in from_metadata). Use plain ASCII or reconfigure stdout.
 - [ ] 4.2 **A successful run is reported as an error:** the print failure at line 54 is caught by `except Exception` and reported as "Error during LCC analysis". Keep the `try` around the analysis call only.
-- [ ] 4.3 **The from_dict input violates the analysis-period ≥ service-life rule** (service life 150, analysis period 100) — [Input.py:3-4](src/examples/from_dict/Input.py#L3-L4). Must be fixed together with 3.1, e.g. swap them to service life 100 / analysis period 150, or match from_metadata.
+- [ ] 4.3 **The from_dict input violates the analysis-period ≥ service-life rule** (service life 150, analysis period 100) — [Input.py:3-4](examples/from_dict/Input.py#L3-L4). Must be fixed together with 3.1, e.g. swap them to service life 100 / analysis period 150, or match from_metadata.
 - [ ] 4.4 **HCV/MCV `pwr` and emission factors are swapped** between `from_dict/Input.py` and `from_metadata/Input.py`. Pick the correct one.
 - [ ] 4.5 **from_dict `construction_period_months = 1/30`** (one day) — intentional?
 - [ ] 4.6 **Stale run hints:** comments say `python -m three_ps_lcca_core.examples.example` / `three_ps_lcca_core.Example.wpi`. The correct form is `python -m examples.from_dict.example`, run from `src/`.

@@ -155,6 +155,6 @@ wpi_object = WPIMetaData(
     ),
 )
 
-# python -m examples.from_metadata.wpi
+# python examples/from_metadata/wpi.py
 if __name__ == "__main__":
     print(json.dumps(wpi_object.to_dict(), indent=4))
