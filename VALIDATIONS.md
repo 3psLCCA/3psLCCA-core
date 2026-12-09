@@ -157,12 +157,14 @@ Eight vehicle types are always required. Each has the same fields:
 | `road_rise_m_per_km` | Road Rise | `float` | m/km | >= 0 | Vertical rise per km |
 | `road_fall_m_per_km` | Road Fall | `float` | m/km | >= 0 | Vertical fall per km |
 | `additional_reroute_distance_km` | Additional Reroute Distance | `float` | km | >= 0 | Extra distance users travel due to detour |
-| `additional_travel_time_min` | Additional Travel Time | `float` | minutes | >= 0 | Extra travel time per trip due to detour |
+| `additional_travel_time_min` | Additional Travel Time | `float` | minutes | >= 0 | Extra travel time per trip due to detour. Note: VOC already includes a time cost per km (passenger time, commodity holding), so a value equal to detour km ÷ speed counts part of the time twice. Unresolved, see the note below the table |
 | `crash_rate_accidents_per_million_road_km_per_day` | Crash Rate | `float` | accidents/million road-km/day | >= 0 | Daily crash rate per million road-km (traffic volume already included) |
 | `work_zone_multiplier` | Work Zone Multiplier | `float` | — | >= 0 (warning below 1 and above 3; the message does not state 3) | Crash rate multiplier for work zone conditions (FHWA crash modification factor; typical 1.2 to 1.9) |
 | `hourly_capacity` | Hourly Capacity | `int` | PCU/hour | > 0 | Auto-filled from IRC standard; GUI should show info note if user changes it |
 | `peak_hour_traffic_fraction_per_hour` | Peak Hour Distribution | `list[float]` | — | Each value in (0, 1]; sum of list <= 1.0; at most 24 entries; if exactly 24 entries, sum must equal 1.0; empty list is valid | Each entry = fraction of daily traffic in that peak hour; empty list = no peak hours defined |
 | `force_free_flow_off_peak` | Force Free Flow (Off-Peak) | `bool` | — | `True` or `False` | If `True`, off-peak congestion is ignored (V/C treated as 0) |
+
+> **Unresolved: time cost in VOC and in VOT.** IRC SP:30 puts passenger time (`PT`) and commodity holding (`CHC`) inside the VOC equations, per km. The VOT module adds `additional_travel_time_min` × value of time on top. If the input is detour km ÷ speed, the same time is counted twice. The engine follows IRC as written and cannot fix this by itself: IRC gives no rule for it, and the engine cannot tell which part of the input is detour time and which part is queue delay. The user must choose the input value.
 
 **Carriageway Options** (`alternate_road_lane_type` dropdown):
 
@@ -316,9 +318,9 @@ Eight vehicle types are always required. Each has the same fields:
 
 `WPI.vehicle_cost` — Three sub-blocks, each indexed by vehicle type.
 
-**Vehicle keys in WPI:** `small_cars`, `big_cars`, `two_wheelers`, `ordinary_buses`, `lcv`, `hcv`, `mcv`
+**Vehicle keys in WPI:** `small_cars`, `big_cars`, `two_wheelers`, `ordinary_buses`, `deluxe_buses`, `lcv`, `hcv`, `mcv`
 
-> Note: `deluxe_buses` in vehicle input maps to `ordinary_buses` in all WPI lookups — there is no `deluxe_buses` key in WPI.
+> Note: the `deluxe_buses` block is required, but the engine reads only `vot_cost`, `fatal`, `major` and `minor` from it. For VOC and vehicle damage, deluxe buses use the `ordinary_buses` values, because IRC gives one VOC table for buses. The other `deluxe_buses` values have no effect.
 
 | Sub-block | Label | Rule |
 |-----------|-------|------|
