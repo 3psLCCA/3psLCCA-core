@@ -17,7 +17,8 @@ build:
 
 requirements:
   host:
-    - python >=3.12
+    # conda-forge builds noarch packages with the minimum Python; a newer Python can lack working build tools
+    - python 3.12.*
     - pip
     - setuptools >=61
     - setuptools-scm >=8
@@ -31,6 +32,7 @@ test:
     - pip check
     - python -c "import three_ps_lcca_core as package; assert package.__version__ == '{{ version }}', package.__version__"
   requires:
+    - python 3.12.*
     - pip
 
 about:
