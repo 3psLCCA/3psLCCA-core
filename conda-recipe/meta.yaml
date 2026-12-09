@@ -37,9 +37,7 @@ test:
     - pip
 
 about:
-  home: https://osdag.fossee.in
+  home: https://3pslcca.github.io
   summary: Life cycle cost analysis (LCCA) of bridges.
-  license: LGPL-3.0-only
-  license_family: LGPL
   dev_url: https://github.com/3psLCCA/3psLCCA-core
   doc_url: https://github.com/3psLCCA/3psLCCA-core
