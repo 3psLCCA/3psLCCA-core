@@ -132,6 +132,7 @@ def distance_congestion_factors(lane_type: str, vc: float, cap: bool = True) -> 
             c.MCV: 0.900 + 1.40 * vc
         }
 
+    # The multi-lane curves are from IRC SP:30-2019. At low V/C they give a higher factor than at mid V/C; this is in the standard, not an error.
     elif lane_type == c.L4:
         results = {
             c.SMALL_CARS: 2.4405*(vc**2) - 2.8919*vc + 1.8939,
