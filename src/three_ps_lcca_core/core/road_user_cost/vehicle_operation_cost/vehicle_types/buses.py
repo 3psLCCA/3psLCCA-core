@@ -35,9 +35,10 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
 
         # Fuel consumption
         petrol: float = 0
-        diesel: float = 34.23 + (4054.42 / V) + 0.02149 * \
-            (V ** 2) + 0.001246 * RG + \
-            3.4557 * RS - 1.8454 * FL
+        # A steep fall can make the IRC regression negative; a consumption cannot be negative
+        diesel: float = max(0.0, 34.23 + (4054.42 / V) + 0.02149 *
+                            (V ** 2) + 0.001246 * RG +
+                            3.4557 * RS - 1.8454 * FL)
 
         # Spare parts
         SP_ET: float = (math.exp(-9.7871 + 0.007373 * RF +
@@ -55,7 +56,8 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
         EOL: float = 0.4303 + 0.001494 * RF + 0.0007885 * (RG / W)
 
         # Other oil
-        OL: float = 3.3201 + 0.002889 * RF + 0.0008217 * RG - 0.3295 * W
+        # A wide road with low roughness makes the IRC regression negative (W > ~15 m at RG 2000)
+        OL: float = max(0.0, 3.3201 + 0.002889 * RF + 0.0008217 * RG - 0.3295 * W)
 
         # Grease
         G: float = 4.992 + 0.03376 * RF + 0.3634 * W

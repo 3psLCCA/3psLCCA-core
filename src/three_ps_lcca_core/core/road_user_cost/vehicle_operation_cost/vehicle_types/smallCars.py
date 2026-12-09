@@ -31,8 +31,9 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
         # DISTANCE RELATED
         # -----------------------------
 
-        petrol: float = 30 + (844.085 / V) + 0.003 * (V ** 2) + 0.001 * RG + 0.3414 * RS - 0.2225 * FL
-        diesel: float = 35 + (983.503 / V) + 0.003 * (V ** 2) + 0.002 * RG + 0.339 * RS - 0.4785 * FL
+        # A steep fall can make the IRC regression negative; a consumption cannot be negative
+        petrol: float = max(0.0, 30 + (844.085 / V) + 0.003 * (V ** 2) + 0.001 * RG + 0.3414 * RS - 0.2225 * FL)
+        diesel: float = max(0.0, 35 + (983.503 / V) + 0.003 * (V ** 2) + 0.002 * RG + 0.339 * RS - 0.4785 * FL)
 
         SP_ET: float = max(0.0, 0.0075 * (RG - 2000) * (10 ** -5)) * NP[c.ET]
         SP_IT: float = max(0.0, 0.0075 * (RG - 2000) * (10 ** -5)) * NP[c.IT]

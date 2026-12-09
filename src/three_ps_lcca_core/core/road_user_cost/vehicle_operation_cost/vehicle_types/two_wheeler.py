@@ -34,8 +34,9 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
         # -----------------------------
 
         # Fuel consumption
-        petrol: float = 2.704 + (439.656 / V) + 0.00349 * \
-            (V ** 2) + 0.000157 * RG + 0.3642 * RS - 0.2709 * FL
+        # A steep fall can make the IRC regression negative; a consumption cannot be negative
+        petrol: float = max(0.0, 2.704 + (439.656 / V) + 0.00349 *
+                            (V ** 2) + 0.000157 * RG + 0.3642 * RS - 0.2709 * FL)
         diesel: float = 0
 
         # Spare parts (IRC regression goes negative for RG < ~2328; a cost cannot be negative)
