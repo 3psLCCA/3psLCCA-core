@@ -55,6 +55,14 @@ class InputGlobalMetaData:
 
     @classmethod
     def from_dict(cls, data: Dict):
+        # One place turns a missing key anywhere in the input into a clear error, not a raw KeyError
+        try:
+            return cls._from_dict(data)
+        except KeyError as error:
+            raise ValueError(f"Input is missing the required key '{error.args[0]}'") from error
+
+    @classmethod
+    def _from_dict(cls, data: Dict):
 
         general_parameters = GeneralParameters(**data['general_parameters'])
 

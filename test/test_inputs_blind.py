@@ -948,3 +948,21 @@ def test_global_flag_without_global_block_gives_a_clear_error():
     data["general_parameters"]["use_global_road_user_calculations"] = True
     with pytest.raises(ValueError, match="requires the 'daily_road_user_cost_with_vehicular_emissions' block"):
         run_full_lcc_analysis(data, wpi=WPI, report=False)
+
+
+@pytest.mark.parametrize("mode,path", [
+    ("G", ("daily_road_user_cost_with_vehicular_emissions", "total_carbon_emission")),
+    ("G", ("daily_road_user_cost_with_vehicular_emissions", "total_daily_ruc")),
+    ("G", ("construction_costs",)),
+    ("L", ("construction_costs",)),
+    ("L", ("maintenance_and_stage_parameters",)),
+])
+def test_missing_key_gives_a_clear_error(mode, path):
+    # Before: a raw KeyError
+    data = copy.deepcopy(Input_global if mode == "G" else Input)
+    block = data
+    for key in path[:-1]:
+        block = block[key]
+    del block[path[-1]]
+    with pytest.raises(ValueError, match=f"missing the required key '{path[-1]}'"):
+        run_full_lcc_analysis(data, wpi=WPI, report=False)
