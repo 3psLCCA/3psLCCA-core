@@ -93,3 +93,6 @@ src/three_ps_lcca_core/_version.py
 
 # Browser archive built by web/build.py
 dist-web/
+
+# Local developer notes
+/devnotes
