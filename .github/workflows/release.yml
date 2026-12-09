@@ -54,6 +54,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false   # later steps do not need the git token
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -72,9 +74,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # setuptools-scm needs the tags
+          persist-credentials: false   # later steps do not need the git token
 
       - name: Set up conda
-        uses: conda-incubator/setup-miniconda@v4
+        uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb   # v4.1.0
         with:
           miniforge-version: latest
           auto-update-conda: true
@@ -121,6 +124,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # setuptools-scm needs the tags
+          persist-credentials: false   # later steps do not need the git token
 
       # The Brython 3.15 stdlib is CPython 3.15 code, and the minifier parses it with this Python
       - uses: actions/setup-python@v7
@@ -169,7 +173,7 @@ jobs:
           name: web-packages
           path: dist-web
 
-      - uses: softprops/action-gh-release@v3
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60   # v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ env.PACKAGE_NAME }} ${{ needs.validate-tag.outputs.version }}
@@ -194,7 +198,7 @@ jobs:
           path: dist-conda
 
       - name: Set up conda
-        uses: conda-incubator/setup-miniconda@v4
+        uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb   # v4.1.0
         with:
           miniforge-version: latest
           channels: conda-forge
