@@ -75,6 +75,19 @@ def test_zero_month_demolition_at_final_start_is_the_final_demolition():
     assert list(result["final_demolition_breakdown"]) == [30]
 
 
+def test_analysis_period_shorter_than_service_life_demolishes_at_its_end():
+    # Allowed: the bridge is demolished early, at the end of the analysis period.
+    # Analysis 25, service life 40: no demolition or rebuild in the cycle; final demolition at 24.
+    case = {**HAND_CASE, "analysis_period": 25, "service_life": 40}
+    result = demolition_spwi(**case, demolition_duration_years=1)
+    assert result["demolition_breakdown"] == {}
+    assert result["reconstruction_breakdown"] == {}
+    assert list(result["final_demolition_breakdown"]) == [24]
+    # Use stage, every 5 years from year 1: 6 11 16 21 (26 is not before 24).
+    use = sum_of_present_worth_factor(**case, interval=5, demolition_duration=1)
+    assert list(use["breakdown"]["year_to_pwf"]) == [6, 11, 16, 21]
+
+
 def test_end_of_life_without_debug_has_no_breakdown():
     result = demolition_spwi(**HAND_CASE, demolition_duration_years=1, debug=False)
     assert result == {"demolition": 2, "reconstruction": 2, "final_demolition": 1}
