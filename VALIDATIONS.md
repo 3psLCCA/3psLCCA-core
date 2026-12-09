@@ -54,7 +54,7 @@ This flag controls which sections are shown and which are validated.
 | `interest_rate_percent` | Interest Rate | `float` | % | >= 0 | Loan/financing rate |
 | `investment_ratio` | Investment Ratio | `float` | — | 0 to 1 (inclusive) | Proportion of public investment |
 | `social_cost_of_carbon_per_tco2e` | Social Cost of Carbon | `float` | project currency / tCO₂e | >= 0 | Prices every kgCO₂e: maintenance, repair and demolition carbon, and vehicular emissions during closures |
-| `construction_period_months` | Construction Period | `float` | months | > 0; <= `analysis_period_years × 12` | Duration of initial construction |
+| `construction_period_months` | Construction Period | `float` | months | >= 0; <= `analysis_period_years × 12` | Duration of initial construction (0 allowed) |
 | `use_global_road_user_calculations` | RUC Mode | `bool` | — | Must be `True` or `False` | **Master switch** — controls entire form layout |
 
 **Cross-field rules:**
