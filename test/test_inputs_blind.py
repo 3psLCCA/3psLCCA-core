@@ -915,3 +915,14 @@ def test_metadata_input_with_zero_traffic():
     from_metadata = run_full_lcc_analysis(metadata, wpi=WPI, report=False)
     from_dict = run_full_lcc_analysis(data, wpi=WPI, report=False)
     assert from_metadata == from_dict
+
+
+@pytest.mark.parametrize("value", [None, 0.1, "0.1,0.1", (0.1, 0.1), {"h1": 0.1}])
+def test_peak_hours_not_a_list_gives_a_clear_error(value):
+    # Without this check, None and 0.1 gave a raw "object is not iterable" error
+    from three_ps_lcca_core.inputs.input import AdditionalInputs
+
+    road = copy.deepcopy(Input["traffic_and_road_data"]["road_and_detour"])
+    road["peak_hour_traffic_fraction_per_hour"] = value
+    with pytest.raises(TypeError, match=r"must be a list of numbers.*Use \[\] for no peak hours"):
+        AdditionalInputs(**road)

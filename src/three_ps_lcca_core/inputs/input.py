@@ -164,6 +164,12 @@ class AdditionalInputs:
     force_free_flow_off_peak: bool
 
     def __post_init__(self):
+        # Checked before check_numbers: it skips None and reads a single value as one number
+        if not isinstance(self.peak_hour_traffic_fraction_per_hour, list):
+            raise TypeError(
+                "peak_hour_traffic_fraction_per_hour must be a list of numbers, for example [0.1, 0.1]. "
+                f"Use [] for no peak hours. Got {self.peak_hour_traffic_fraction_per_hour!r}"
+            )
         check_numbers(self)
         for val in [
             self.road_rise_m_per_km,
