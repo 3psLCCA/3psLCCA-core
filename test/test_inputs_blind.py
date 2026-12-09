@@ -618,6 +618,7 @@ def test_carbon_amount_converted_with_scc():
 # ---------------------------------------------------------------------------
 
 VEH = list(Input["traffic_and_road_data"]["vehicle_data"])
+MINOR = Input["traffic_and_road_data"]["accident_severity_distribution"]["minor_percent"]
 
 
 def all_traffic_zero():
@@ -662,6 +663,13 @@ TRAFFIC = [
     case("severity-as-fraction", "L", [(SEV + ("minor_percent",), 0.257), (SEV + ("major_percent",), 0.6142),
                                        (SEV + ("fatal_percent",), 0.1288)], RAISE),
     case("severity-all-fatal", "L", [(SEV + ("minor_percent",), 0), (SEV + ("major_percent",), 0), (SEV + ("fatal_percent",), 100)], OK),
+    # All 0 would make the human accident cost 0 without a message
+    case("severity-all-zero", "L", [(SEV + ("minor_percent",), 0), (SEV + ("major_percent",), 0), (SEV + ("fatal_percent",), 0)], RAISE),
+    # With no traffic the accident blocks are not checked, so all 0 is accepted
+    case("severity-all-zero-adt-zero", "L", all_traffic_zero() + [(SEV + ("minor_percent",), 0), (SEV + ("major_percent",), 0), (SEV + ("fatal_percent",), 0)], OK),
+    # Shared tolerance: the sum can be off by 0.1 at most
+    case("severity-sum-99.95", "L", [(SEV + ("minor_percent",), MINOR - 0.05)], OK),
+    case("severity-sum-99.8", "L", [(SEV + ("minor_percent",), MINOR - 0.2)], RAISE),
     # peak hour list
     case("peak-empty", "L", peak([]), EITHER),
     case("peak-25-entries", "L", peak([0.01] * 25), RAISE),

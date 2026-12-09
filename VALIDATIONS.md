@@ -141,7 +141,7 @@ Eight vehicle types are always required. Each has the same fields:
 | `minor_percent` | Minor Injury Accidents | `float` | % | >= 0; part of sum |
 
 **Cross-field rule:**
-- `fatal_percent + major_percent + minor_percent` must equal **100** (tolerance ±1e-6)
+- `fatal_percent + major_percent + minor_percent` must equal **100** (tolerance ±0.1); all 0 is not accepted
 
 ---
 

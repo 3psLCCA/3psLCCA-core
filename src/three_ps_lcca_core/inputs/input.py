@@ -2,6 +2,9 @@ import math
 from dataclasses import dataclass, asdict, fields, is_dataclass
 from typing import Dict, List, Optional
 
+# Allowed rounding error when accident percentages must add up to 100
+PERCENT_SUM_TOLERANCE = 0.1
+
 
 def check_numbers(obj):
     """Every numeric field of a dataclass (and each item of a numeric list) must be a
@@ -126,8 +129,8 @@ class VehicleData:
             self.mcv.vehicles_per_day,
         ])
 
-        if total_vpd > 0 and abs(total_acc - 100) > 0.1:
-            raise ValueError("Vehicle accident percentages must sum to 100")
+        if total_vpd > 0 and abs(total_acc - 100) > PERCENT_SUM_TOLERANCE:
+            raise ValueError(f"Vehicle accident percentages must sum to 100 (±{PERCENT_SUM_TOLERANCE}). Got {total_acc}")
 
 
 @dataclass(frozen=True)
@@ -140,11 +143,10 @@ class AccidentSeverityDistribution:
         check_numbers(self)
         if min(self.minor_percent, self.major_percent, self.fatal_percent) < 0:
             raise ValueError("Accident severity values must be >= 0")
+        # All 0 is not accepted: it would make the human accident cost 0 without a message
         total = self.minor_percent + self.major_percent + self.fatal_percent
-        if total == 0:
-            return
-        if abs(total - 100) > 1e-6:
-            raise ValueError(f"Accident severity must sum to 100. Got {total}")
+        if abs(total - 100) > PERCENT_SUM_TOLERANCE:
+            raise ValueError(f"Accident severity must sum to 100 (±{PERCENT_SUM_TOLERANCE}). Got {total}")
 
 @dataclass(frozen=True)
 class AdditionalInputs:
