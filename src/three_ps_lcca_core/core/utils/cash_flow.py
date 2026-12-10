@@ -2,11 +2,12 @@
 Cash flow of the stage costs, by year from the base (year 0).
 
 Event years come from the conflict-free schedule (resolve_schedule): only the years
-each activity is kept are listed. The factor depends only on the year (r ** year),
-so it is stored once per year and every item occurring that year is listed under it:
+each activity is kept are listed. Each cost is stored once, under its activity, and
+each year lists the activities that occur in it:
 
-    year -> {"pwf": r ** year, "inflation_factor": (1 + i) ** year (5 decimals),
-             "components": {item: cost per event at base-year prices}}
+    {"all_components": {activity: {item: cost per event at base-year prices}},
+     "years": {year: {"pwf": r ** year, "inflation_factor": (1 + i) ** year (5 decimals),
+                      "activities": [activity, ...]}}}
 
 Each stage total is cost x spwf of its activity, so the cost per event is total / spwf.
 The cost actually paid that year (inflated) is cost x inflation_factor, and its present
@@ -69,21 +70,24 @@ def build_cash_flow(stage_params, results, resolved):
     r = inflation / (1 + general["discount_rate_percent"] / 100)
     activities = resolved["activities"]
 
-    cash_flow = {}
+    all_components = {}
     for stage, activity_of in ACTIVITY.items():
         if "Note" in results[stage]:
             continue
         for items in results[stage].values():
             for item, total in items.items():
-                a = activities[activity_of[item]]
-                if not a["spwf"]:
-                    continue
-                for year in a["years"]:
-                    entry = cash_flow.setdefault(year, {
-                        "pwf": round(r ** year, 5),
-                        "inflation_factor": round(inflation ** year, 5),
-                        "components": {},
-                    })
-                    entry["components"][item] = total / a["spwf"]
+                name = activity_of[item]
+                spwf = activities[name]["spwf"]
+                if spwf:
+                    all_components.setdefault(name, {})[item] = total / spwf
 
-    return dict(sorted(cash_flow.items()))
+    years = {}
+    for name in all_components:
+        for year in activities[name]["years"]:
+            years.setdefault(year, {
+                "pwf": round(r ** year, 5),
+                "inflation_factor": round(inflation ** year, 5),
+                "activities": [],
+            })["activities"].append(name)
+
+    return {"all_components": all_components, "years": dict(sorted(years.items()))}

@@ -145,9 +145,13 @@ def assert_sane(results, inp):
     assert not bad, f"non-finite values: {bad[:5]}"
     assert "cash_flow" in results, "results has no cash_flow"
     cf = results["cash_flow"]
-    assert isinstance(cf, dict) and cf, "cash_flow empty / not a dict"
+    assert isinstance(cf, dict) and set(cf) == {"all_components", "years"}, "cash_flow keys"
+    assert cf["years"], "cash_flow years empty"
+    for a, items in cf["all_components"].items():
+        for c, v in items.items():
+            assert _is_num(v) and math.isfinite(v), f"component {a}.{c} = {v!r}"
     ap = analysis_period_of(inp)
-    for k, entry in cf.items():
+    for k, entry in cf["years"].items():
         y = float(k)
         assert math.isfinite(y), f"non-finite cash_flow year {k!r}"
         assert y >= -1e-9, f"cash_flow year {k!r} < 0"
@@ -159,8 +163,8 @@ def assert_sane(results, inp):
         for name in ("pwf", "inflation_factor"):
             if name in entry:
                 assert _is_num(entry[name]) and math.isfinite(entry[name]), f"{name} bad at {k!r}"
-        for c, v in (entry.get("components") or {}).items():
-            assert _is_num(v) and math.isfinite(v), f"component {c} at {k!r} = {v!r}"
+        for a in entry["activities"]:
+            assert a in cf["all_components"], f"activity {a} at {k!r} has no costs"
     return results
 
 
@@ -535,7 +539,7 @@ def test_timeline_events_inside_analysis_when_service_short():
     # with a short service life there must be reconstruction-related entries, all within [0, AP]
     inp = build("G", gp(service_life_years=10, analysis_period_years=35))
     res = assert_sane(call(inp), inp)
-    years = sorted(float(k) for k in res["cash_flow"])
+    years = sorted(float(k) for k in res["cash_flow"]["years"])
     assert years[0] == 0 and years[-1] <= 35 + 1e-6
 
 
@@ -543,7 +547,7 @@ def test_timeline_fractional_interval_years_unique_and_ordered_parseable():
     # all cash-flow keys parse as numbers and are unique after parsing
     inp = build("G", [(RI + ("interval_in_years",), 0.3333)])
     res = assert_sane(call(inp), inp)
-    ys = [round(float(k), 6) for k in res["cash_flow"]]
+    ys = [round(float(k), 6) for k in res["cash_flow"]["years"]]
     assert len(ys) == len(set(ys)), "duplicate cash_flow years after parsing"
 
 

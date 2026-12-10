@@ -1,7 +1,7 @@
 """
 Clash detector for the cash-flow timeline.
 
-Works on timeline data (results["cash_flow"]):
+Works on a timeline of components by year (mark_clashes):
 
     year -> {"pwf": ..., "inflation_factor": ..., "components": {item: cost}}
 

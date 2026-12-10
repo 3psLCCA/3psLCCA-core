@@ -145,10 +145,10 @@ def test_full_analysis_returns_stage_costs_and_cash_flow():
     cf = res["cash_flow"]
     ri = resolved["activities"]["routine_inspection"]
     cost = d["maintenance_and_stage_parameters"]["stage_costs"]["routine"]["inspection"]["cost_per_inspection"]
-    assert sorted(y for y, e in cf.items() if "routine_inspection_costs" in e["components"]) == ri["years"]
+    assert sorted(y for y, e in cf["years"].items() if "routine_inspection" in e["activities"]) == ri["years"]
     for y in ri["dropped_years"]:
-        assert "routine_inspection_costs" not in cf.get(y, {"components": {}})["components"]
-    assert all(cf[y]["components"]["routine_inspection_costs"] == pytest.approx(cost) for y in ri["years"])
+        assert "routine_inspection" not in cf["years"].get(y, {"activities": []})["activities"]
+    assert cf["all_components"]["routine_inspection"] == {"routine_inspection_costs": pytest.approx(cost)}
 
 
 # ---------------------------------------------------------------------------
