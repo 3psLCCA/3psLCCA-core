@@ -1,0 +1,3 @@
+# For tools/render_report_pdf.py only. Also needs pdflatex on PATH.
+pandas>=2.1      # DataFrame.map
+jinja2>=3.1.2    # needed by DataFrame.to_latex
