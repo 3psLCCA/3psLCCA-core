@@ -56,6 +56,27 @@ def normalize_input(vehicle_input):
     return normalized
 
 
+def model_inputs(vehicle_input):
+    """
+    Yields (vehicle type, model module, model input) for each vehicle with count > 0.
+    vehicle_input is the output of normalize_input.
+    """
+    for vt, count in vehicle_input.get("vehicle_info", {}).items():
+        if count > 0:
+            input_for_model = {
+                **{k: v for k, v in vehicle_input.items() if k != "vehicle_info"},
+                "vehicle_type": vt,
+                "rf_rise_and_fall_factor": vehicle_input.get("fl_fall_factor")+ vehicle_input.get("rs_rise_factor")  # type: ignore
+            }
+
+            # Add power_weight_ratio_pwr if available
+            pwr_dict = vehicle_input.get("power_weight_ratio_pwr", {})
+            if isinstance(pwr_dict, dict):
+                input_for_model["power_weight_ratio_pwr"] = pwr_dict.get(vt)
+
+            yield vt, MODEL_MAP.get(vt), input_for_model
+
+
 def main(vehicle_input_raw, wpi, tables=None):
     """
     Validates input and executes the correct vehicle models for all vehicles with count > 0.
@@ -72,27 +93,14 @@ def main(vehicle_input_raw, wpi, tables=None):
     # --------------------
     results = {}
     vehicle_info = vehicle_input.get("vehicle_info", {})
-    for vt, count in vehicle_info.items():
-        if count > 0:
-            model_module = MODEL_MAP.get(vt)
-            if model_module is None:
-                results[vt] = {
-                    "status": "error",
-                    "message": f"No model available for '{vt}'."
-                }
-            else:
-                input_for_model = {
-                    **{k: v for k, v in vehicle_input.items() if k != "vehicle_info"},
-                    "vehicle_type": vt,
-                    "rf_rise_and_fall_factor": vehicle_input.get("fl_fall_factor")+ vehicle_input.get("rs_rise_factor")  # type: ignore
-                }
-
-                # Add power_weight_ratio_pwr if available
-                pwr_dict = vehicle_input.get("power_weight_ratio_pwr", {})
-                if isinstance(pwr_dict, dict):
-                    input_for_model["power_weight_ratio_pwr"] = pwr_dict.get(vt)
-
-                results[vt] = model_module.compute_voc(input_for_model)
+    for vt, model_module, input_for_model in model_inputs(vehicle_input):
+        if model_module is None:
+            results[vt] = {
+                "status": "error",
+                "message": f"No model available for '{vt}'."
+            }
+        else:
+            results[vt] = model_module.compute_voc(input_for_model)
 
     # --------------------
     # 2. Post-process results

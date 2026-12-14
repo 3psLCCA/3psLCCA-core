@@ -1,7 +1,10 @@
 from ..road_user_cost.carriage_width_info.carriagewayStandards import (
     CarriagewayStandards,
 )
+from ..road_user_cost.vehicle_operation_cost.core import model_inputs, normalize_input
+from ..road_user_cost.vehicle_operation_cost.utils.vocOutputBuilder import SpeedError
 from ..stage_cost_v2.schedule import activity_intervals, demolition_months
+import warnings
 
 MAX_OCCURRENCES = 10_000
 # Above the FHWA work zone values (1.2 to 1.9) with a margin; not from an official document
@@ -93,6 +96,20 @@ def ironclad_validator(input, suggestions, wpi=None):
                 f"User-provided hourly_capacity ({road['hourly_capacity']}) "
                 f"differs from standard ({standard_capacity})."
             )
+
+        # The IRC speed equations fall to 0 on very rough or hilly roads; no cost can be found then.
+        # Run each vehicle model once here so the run stops before the calculation starts.
+        for vt, model, model_input in model_inputs(normalize_input(traffic)):
+            with warnings.catch_warnings():
+                # The calculation gives these warnings again
+                warnings.simplefilter("ignore")
+                try:
+                    model.compute_voc(model_input)
+                except SpeedError as e:
+                    report["errors"].append(
+                        f"traffic_and_road_data.road_and_detour: {e}. Check road_roughness_mm_per_km, "
+                        "road_rise_m_per_km and road_fall_m_per_km."
+                    )
 
     # A work zone usually increases the crash rate (FHWA-HOP-12-005 gives 1.2 to 1.9).
     # No official document gives an upper limit, so the message does not state one.

@@ -1,8 +1,9 @@
 from typing import Dict, Any, TypedDict
 from ..utils import IRCSP302019TableC1
-from ..utils.vocOutputBuilder import build_voc_output
+from ..utils.vocOutputBuilder import build_voc_output, check_speed
 from ..utils.commonInputs import VehicleInput, extract_vehicle_inputs
 import math
+import warnings
 from .... import standard_keys as c
 
 
@@ -28,6 +29,8 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
         }
 
         V: float = speed_map.get(lane, 0.0)
+        # Check before V is used in any division
+        check_speed(vt, V)
 
         # -----------------------------
         # DISTANCE RELATED
@@ -36,9 +39,16 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
         # Fuel consumption
         petrol: float = 0
         # A steep fall can make the IRC regression negative; a consumption cannot be negative
-        diesel: float = max(0.0, 34.23 + (4054.42 / V) + 0.02149 *
-                            (V ** 2) + 0.001246 * RG +
-                            3.4557 * RS - 1.8454 * FL)
+        diesel_equation: float = (34.23 + (4054.42 / V) + 0.02149 * (V ** 2) +
+                                  0.001246 * RG + 3.4557 * RS - 1.8454 * FL)
+        if diesel_equation < 0:
+            warnings.warn(
+                f"The IRC diesel equation of '{Vehicle}' gives {diesel_equation:.2f} l/1000 km, so it is set to 0 "
+                "and the fuel cost of this vehicle is 0. Check road_fall_m_per_km.",
+                UserWarning,
+                stacklevel=2,
+            )
+        diesel: float = max(0.0, diesel_equation)
 
         # Spare parts
         SP_ET: float = (math.exp(-9.7871 + 0.007373 * RF +
@@ -57,7 +67,15 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
 
         # Other oil
         # A wide road with low roughness makes the IRC regression negative (W > ~15 m at RG 2000)
-        OL: float = max(0.0, 3.3201 + 0.002889 * RF + 0.0008217 * RG - 0.3295 * W)
+        OL_equation: float = 3.3201 + 0.002889 * RF + 0.0008217 * RG - 0.3295 * W
+        if OL_equation < 0:
+            warnings.warn(
+                f"The IRC other oil equation of '{Vehicle}' gives {OL_equation:.4f} l/1000 km, so it is set to 0 "
+                "and the other oil cost of this vehicle is 0. Check carriage_width_in_m.",
+                UserWarning,
+                stacklevel=2,
+            )
+        OL: float = max(0.0, OL_equation)
 
         # Grease
         G: float = 4.992 + 0.03376 * RF + 0.3634 * W

@@ -1,6 +1,6 @@
 from typing import Dict, Any, TypedDict
 from ..utils import IRCSP302019TableC1
-from ..utils.vocOutputBuilder import build_voc_output
+from ..utils.vocOutputBuilder import build_voc_output, check_speed
 from ..utils.commonInputs import VehicleInput, extract_vehicle_inputs
 import math
 from .... import standard_keys as c
@@ -27,6 +27,8 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
         }
 
         V: float = speed_map.get(lane, 0.0)
+        # Check before V is used in any division
+        check_speed(vt, V)
 
         # -----------------------------
         # DISTANCE RELATED

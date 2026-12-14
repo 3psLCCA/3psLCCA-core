@@ -1401,10 +1401,26 @@ def test_builder_rejects_bad_speed(velocity):
         build_voc_output(**_builder_args(velocity=velocity))
 
 
-@pytest.mark.parametrize("tyre_life", [0.0, -100.0, float("nan")])
-def test_builder_rejects_bad_tyre_life(tyre_life):
-    with pytest.raises(ValueError, match="tyre life for small_cars must be positive"):
-        build_voc_output(**_builder_args(TL=tyre_life))
+@pytest.mark.parametrize("tyre_life, state", [(0.0, r"is 0,"), (-100.0, r"is negative \(-100\.0000\),")])
+def test_builder_sets_tyre_life_0_or_below_to_0_with_a_warning(tyre_life, state):
+    with pytest.warns(UserWarning, match=f"Tyre life for small_cars {state} so tyre cost per km cannot be calculated"):
+        out = build_voc_output(**_builder_args(TL=tyre_life))
+    assert out["VOC_summary"]["distance_related"]["tyre_life"]["value"] == 0.0
+
+
+def test_builder_rejects_nan_tyre_life():
+    with pytest.raises(ValueError, match="tyre life for small_cars is NaN"):
+        build_voc_output(**_builder_args(TL=float("nan")))
+
+
+def test_negative_tyre_life_gives_0_tyre_cost_and_a_warning():
+    # Cars on a very rough road: RG / W pushes tyre life below 0 while speed stays positive
+    with pytest.warns(UserWarning, match="Tyre life for small_cars"):
+        out = smallCars.compute_voc(model_input("small_cars", "4L", 5.5, 15000, 0.0, 0.0))
+    assert out["velocity"]["value"] > 0
+    assert out["VOC_summary"]["distance_related"]["tyre_life"]["value"] == 0.0
+    tyre = VOCPostProcessor(WPI).process({"small_cars": out})["distanceCost"]["small_cars"]["tyre_cost"]
+    assert (tyre["IT"], tyre["ET"]) == (0.0, 0.0)
 
 
 @pytest.mark.parametrize("module, vt", [(hcv, "hcv"), (mcv, "mcv")])
@@ -1421,3 +1437,26 @@ def test_heavy_diesel_with_usual_pwr_has_no_warning(module, vt):
         warnings.simplefilter("error")
         out = module.compute_voc(model_input(vt, "2L", 7.0, 2000, 0.0, 0.0, pwr=8))
     assert out["VOC_summary"]["distance_related"]["fuel_consumption"]["diesel"] > 0
+
+
+def test_bus_diesel_below_zero_is_set_to_zero_with_a_warning():
+    # A steep fall makes the IRC diesel equation negative
+    with pytest.warns(UserWarning, match="diesel equation of 'buses'"):
+        out = buses.compute_voc(model_input("buses", "4L", 3.75, 1000, 0.0, 100.0))
+    assert out["VOC_summary"]["distance_related"]["fuel_consumption"]["diesel"] == 0
+
+
+def test_bus_other_oil_below_zero_is_set_to_zero_with_a_warning():
+    # A wide, smooth road makes the IRC other oil equation negative
+    with pytest.warns(UserWarning, match="other oil equation of 'buses'"):
+        out = buses.compute_voc(model_input("buses", "SL", 14.0, 1000, 0.0, 0.0))
+    assert out["VOC_summary"]["distance_related"]["other_oil"]["value"] == 0
+
+
+@pytest.mark.parametrize("vt", VEHICLES)
+def test_speed_0_gives_a_value_error_not_zero_division(vt, monkeypatch):
+    # Speed is checked before it is used in any division
+    monkeypatch.setattr(MODELS[vt], "extract_vehicle_inputs",
+                        lambda vi: (vt, 7.0, 2000, 0.0, 0.0, "2L", "not_a_lane", 0.0))
+    with pytest.raises(ValueError, match=f"speed for {vt} must be positive, got 0.00 km/h"):
+        MODELS[vt].compute_voc({"vehicle_type": vt, "power_weight_ratio_pwr": 8.0})

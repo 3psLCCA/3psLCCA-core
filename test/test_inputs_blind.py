@@ -1062,3 +1062,10 @@ def test_wpi_that_is_used_is_checked():
     bad_wpi["WPI"]["lcv"]["petrol"] = -1
     with pytest.raises(ValueError, match="WPI.lcv: petrol must be > 0"):
         run_full_lcc_analysis(copy.deepcopy(Input), wpi=bad_wpi, report=False)
+
+
+def test_rough_road_with_speed_below_0_fails_in_validation():
+    # The IRC speed equations go below 0 on a very rough road: the validator stops the run
+    inp = build("L", [(AI + ("road_roughness_mm_per_km",), 60000)])
+    with pytest.raises(ValueError, match=r"Input validation failed:\n.*road_and_detour: speed for .* must be positive"):
+        call(inp)

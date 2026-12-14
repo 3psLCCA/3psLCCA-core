@@ -66,12 +66,12 @@ class VOCPostProcessor:
             tc = adjusted["timeCost"].setdefault(vt, {})
 
             # --- Tyres ---
+            # Tyre life 0 means it could not be calculated (vocOutputBuilder warns): cost is 0
             t_info = tableC1.new_tyres_costs[vt]
+            t_life = dist_s["tyre_life"][c.VALUE]
             b_tyre = {
-                c.IT: (t_info[c.IT] * t_info[c.NUMBER_OF_WHEELS])
-                / dist_s["tyre_life"][c.VALUE],
-                c.ET: (t_info[c.ET] * t_info[c.NUMBER_OF_WHEELS])
-                / dist_s["tyre_life"][c.VALUE],
+                k: t_info[k] * t_info[c.NUMBER_OF_WHEELS] / t_life if t_life else 0.0
+                for k in (c.IT, c.ET)
             }
             dc["tyre_cost"] = self._apply_adjustment(
                 b_tyre, self._wpi(vt, "tyre_cost"), f"WPI['{vt}']['tyre_cost']"

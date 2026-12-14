@@ -127,6 +127,20 @@ All 8 keys are required: `small_cars`, `big_cars`, `two_wheelers`, `ordinary_bus
 | Exactly 24 values and sum is not 1 | Error |
 | `[]` | Accepted: no peak hours |
 
+**Speed check.** For each vehicle with `vehicles_per_day` > 0, the engine works out the IRC SP:30 speed from the lane type, roughness, rise and fall (and width for expressways). On a very rough or hilly road it can be 0 or below.
+
+| Rule | Result |
+|------|--------|
+| Speed of a vehicle <= 0 | Error: no vehicle operation cost can be found |
+
+During the calculation these IRC equations can also go below 0. The value is set to 0 and the run continues with a warning:
+
+| Value | When | Result |
+|-------|------|--------|
+| Tyre life (all vehicles) | Very rough or hilly road | Warning: tyre life and tyre cost are 0 |
+| Diesel (buses, `hcv`, `mcv`) | Steep fall, or a high `power_weight_ratio` | Warning: diesel and its fuel cost are 0 |
+| Other oil (buses) | Wide, smooth road | Warning: other oil and its cost are 0 |
+
 `additional_travel_time_min`: IRC SP:30 already counts time cost per km in the vehicle operation cost. If you give detour distance ÷ speed, part of the time is counted twice. The engine does not correct this.
 
 **Lane table.** The engine always uses the user's width. The standard width is a suggestion only.

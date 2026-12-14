@@ -1,3 +1,4 @@
+import math
 import warnings
 from typing import Dict, Any
 from .... import standard_keys as c
@@ -13,6 +14,16 @@ def nn(x: float, label: str = "unknown", description: str = "") -> float:
             stacklevel=2,
         )
     return x
+
+
+class SpeedError(ValueError):
+    """The IRC speed equation gives a speed <= 0 for these road inputs."""
+
+
+def check_speed(vt: str, velocity: float) -> None:
+    # 'not x > 0' (not 'x <= 0') so a NaN value is rejected too
+    if not velocity > 0:
+        raise SpeedError(f"speed for {vt} must be positive, got {velocity:.2f} km/h")
 
 
 def build_voc_output(
@@ -38,11 +49,19 @@ def build_voc_output(
     CHC: float,
     UPD: float
 ) -> Dict[str, Any]:
-    # 'not x > 0' (not 'x <= 0') so a NaN value is rejected too
-    if not velocity > 0:
-        raise ValueError(f"speed for {vt} must be positive, got {velocity}")
-    if not TL > 0:
-        raise ValueError(f"tyre life for {vt} must be positive, got {TL}")
+    check_speed(vt, velocity)
+    if math.isnan(TL):
+        raise ValueError(f"tyre life for {vt} is NaN")
+    if TL <= 0:
+        # The IRC tyre life equation goes below 0 on very hilly or rough roads
+        state = "0" if TL == 0 else f"negative ({TL:.4f})"
+        warnings.warn(
+            f"Tyre life for {vt} is {state}, so tyre cost per km cannot be "
+            "calculated. Setting tyre life and tyre cost to 0.",
+            UserWarning,
+            stacklevel=2,
+        )
+        TL = 0.0
     return {
         "vehicle_type": vt,
         "lane_type": i_lane,
@@ -71,7 +90,7 @@ def build_voc_output(
                     c.iHTC: False
                 },
                 c.TYRE_LIFE: {
-                    c.VALUE: nn(TL, "tyre_life", "Tyre life is a function of Rise & Fall (RF) and Road Roughness (RG) — one or both are returning a negative result. Please check these inputs."),
+                    c.VALUE: TL,
                     c.UNIT: "km/tyre",
                     c.iHTC: False
                 },
