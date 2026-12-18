@@ -307,12 +307,13 @@ def test_missing_severity_wpi_of_any_vehicle_is_an_error(vehicle):
     # Every row is used in the weighted factor, so a missing severity in any row is reported
     from fixed_inputs.Input import Input
     from fixed_inputs.wpi import wpi
-    from three_ps_lcca_core.core.main import run_full_lcc_analysis
+    from three_ps_lcca_core.core import run_full_lcc_analysis
 
     broken = copy.deepcopy(wpi)
     del broken["WPI"][vehicle]["fatal"]
-    with pytest.raises(ValueError, match=f"Missing the required key 'WPI.{vehicle}.fatal'"):
-        run_full_lcc_analysis(copy.deepcopy(Input), wpi=broken, report=False)
+    output = run_full_lcc_analysis(copy.deepcopy(Input), wpi=broken)
+    assert not output["success"]
+    assert f"WPI.{vehicle}.fatal: missing" in "\n".join(output["errors"])
 
 
 @pytest.mark.parametrize("multiplier, warned", [
@@ -323,13 +324,12 @@ def test_validator_warns_work_zone_multiplier_outside_usual_range(multiplier, wa
     # The warning does not state the upper limit, because no official document gives one
     from fixed_inputs.Input import Input
     from fixed_inputs.wpi import wpi
-    from three_ps_lcca_core.core.utils.input_validator import ironclad_validator
-    from three_ps_lcca_core.core.utils.list_suggestions import get_IRC_standard_suggestions
+    from three_ps_lcca_core import run_full_lcc_analysis
 
     data = copy.deepcopy(Input)
     data["traffic_and_road_data"]["road_and_detour"]["work_zone_multiplier"] = multiplier
-    report = ironclad_validator(data, get_IRC_standard_suggestions(), wpi)
-    work_zone_warnings = [w for w in report["warnings"] if w.startswith("work_zone_multiplier")]
-    assert report["errors"] == []
+    output = run_full_lcc_analysis(data, wpi=wpi)
+    work_zone_warnings = [w for w in output["warnings"] if "work_zone_multiplier" in w]
+    assert output["errors"] == []
     assert len(work_zone_warnings) == (1 if warned else 0)
-    assert not any("3" in w for w in work_zone_warnings)
+    assert not any(" 3" in w for w in work_zone_warnings)

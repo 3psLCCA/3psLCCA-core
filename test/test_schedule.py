@@ -1,4 +1,7 @@
-"""Integrity tests for stage cost v2 step 1: the conflict-free timeline and the SPWF of each activity.
+"""Integrity tests for stage_cost/schedule.py: the timeline and the SPWF of each activity.
+
+Clash detection is off by default; most tests turn it on (detect_clashes=True), as the
+hand case below works out the clashes too.
 
 Expected years are worked out by hand below, never by calling the code under test.
 
@@ -22,26 +25,33 @@ Hand case (H): analysis period 30, service life 10, construction 12 months, demo
 """
 
 import copy
+import os
 
 import pytest
 
-from three_ps_lcca_core.core.stage_cost_v2.schedule import resolve_schedule, schedule
+from three_ps_lcca_core.core.stage_cost.schedule import planned_years, schedule
+from three_ps_lcca_core.inputs.input import validate_input
+
+
+def resolve_schedule(inputs):
+    """The schedule with clash detection on."""
+    return schedule(inputs, detect_clashes=True)
 
 
 def params(ap=30, sl=10, con_months=12, dem_months=12, inflation=0.0, discount=0.0,
            ri=3, pm=3, mi=6, mr=4, mr_months=12, br=5, br_days=1, ej=20, ej_days=1):
     return {
-        "general": {"analysis_period_years": ap, "service_life_years": sl,
+        "general_parameters": {"analysis_period_years": ap, "service_life_years": sl,
                     "construction_period_months": con_months,
                     "inflation_rate_percent": inflation, "discount_rate_percent": discount},
-        "stage_costs": {
+        "use_stage": {
             "routine": {"inspection": {"interval_in_years": ri}, "maintenance": {"interval_in_years": pm}},
             "major": {"inspection": {"interval_in_years": mi},
                       "repair": {"interval_in_years": mr, "duration_in_months": mr_months}},
             "replacement_of_bearings": {"interval_in_years": br, "duration_in_days": br_days},
             "replacement_of_expansion_joints": {"interval_in_years": ej, "duration_in_days": ej_days},
         },
-        "end_of_life_stage_costs": {"demolition_and_disposal": {"duration_in_months": dem_months}},
+        "end_of_life": {"demolition": {"duration_in_months": dem_months}},
     }
 
 
@@ -73,7 +83,14 @@ CLOSURE_DAYS = {"initial_construction": 365.2425, "demolition": 365.2425,
 # 1. Schedule and clashes
 # ---------------------------------------------------------------------------
 def test_schedule_before_clashes():
-    assert schedule(params()) == SCHEDULED
+    assert planned_years(params()) == SCHEDULED
+
+
+def test_clash_detection_off_by_default_keeps_every_event():
+    out = schedule(params())["activities"]
+    for a in SCHEDULED:
+        assert out[a]["years"] == SCHEDULED[a], a
+        assert out[a]["dropped_years"] == [], a
 
 
 def test_kept_and_dropped_years():
@@ -172,9 +189,8 @@ def test_timeline():
 # ---------------------------------------------------------------------------
 def example_params():
     from fixed_inputs.Input import Input
-    p = copy.deepcopy(Input["maintenance_and_stage_parameters"])
-    p["general"] = copy.deepcopy(Input["general_parameters"])
-    return p
+    from fixed_inputs.wpi import wpi
+    return validate_input(Input, wpi)["inputs"]
 
 
 def test_example_clashes():
@@ -194,105 +210,22 @@ def test_example_clashes():
 
 
 # ---------------------------------------------------------------------------
-# 5. Report tables
+# 5. Through the full analysis
 # ---------------------------------------------------------------------------
-import json
-import os
-from pathlib import Path
+# The schedule report page (inputs, activities and timeline tables, checked against
+# report/template/schedule_report.json) comes back when the report builder is rewritten.
 
-from three_ps_lcca_core.core.stage_cost_v2.report import report_data
-
-TEMPLATE = Path(__file__).resolve().parents[1] / "report" / "template" / "schedule_report.json"
-INTERVALS = {"routine_inspection": 3, "periodic_maintenance": 3, "major_inspection": 6, "major_repair": 4,
-             "bearing_replacement": 5, "expansion_joint_replacement": 20}
-# Construction and demolition 12 months = 1 year, major repair 12 months, joints/bearings 1 day
-
-
-@pytest.fixture
-def tables():
-    t = {}
-    resolve_schedule(params(inflation=4.0, discount=8.0), t)
-    return t
-
-
-def test_tables_do_not_change_result():
-    p = params(inflation=4.0, discount=8.0)
-    t = {}
-    assert resolve_schedule(p, t) == resolve_schedule(p)
-    assert list(t) == ["inputs", "activities", "timeline"]
-    assert all(t[k]["_notes"] for k in t)
-
-
-def test_report_inputs_rows(tables):
-    rows = {r["Key"]: r["Value"] for r in tables["inputs"]["rows"]}
-    assert rows == {"analysis_period_years": 30, "service_life_years": 10, "construction_period_months": 12,
-                    "demolition_duration_in_months": 12, "inflation_rate_percent": 4.0,
-                    "discount_rate_percent": 8.0, "r": round(1.04 / 1.08, 6)}
-
-
-def test_report_activity_rows(tables):
-    r = 1.04 / 1.08
-    rows = tables["activities"]["rows"]
-    assert [row["Activity"] for row in rows] == list(SCHEDULED)
-    for row in rows:
-        a = row["Activity"]
-        assert row == {"Activity": a, "Interval_Years": INTERVALS.get(a),
-                       "Closure_Days": days(CLOSURE_DAYS[a]), "Events": len(KEPT[a]),
-                       "Dropped_Events": len(DROPPED[a]),
-                       "SPWF": round(sum(r ** y for y in KEPT[a]), 6)}
-
-
-def test_report_timeline_rows(tables):
-    r = 1.04 / 1.08
-    years = sorted({y for ys in SCHEDULED.values() for y in ys})
-    assert tables["timeline"]["rows"] == [
-        {"Year": y, "PWF": round(r ** y, 6), "Activities": [a for a in KEPT if y in KEPT[a]],
-         "Duration_Days": [days(CLOSURE_DAYS[a]) for a in KEPT if y in KEPT[a]],
-         "Dropped": [a for a in DROPPED if y in DROPPED[a]]} for y in years]
-
-
-def test_report_data(tables):
-    data = report_data(tables)
-    assert data["report_title"] == "Stage Cost Timeline and SPWF Report"
-    assert data["tables"] == json.loads(json.dumps(tables))
-
-
-def test_template_is_the_hand_case(tables):
-    # The template holds the hand case above, so its values are checked too
-    with open(TEMPLATE, encoding="utf-8") as f:
-        assert json.load(f)["tables"] == json.loads(json.dumps(tables))
-
-
-# ---------------------------------------------------------------------------
-# 6. Through the full analysis
-# ---------------------------------------------------------------------------
-def test_full_analysis_returns_schedule_report(tmp_path, monkeypatch):
+def test_full_analysis_writes_no_files(tmp_path, monkeypatch):
     from fixed_inputs.Input import Input
     from fixed_inputs.wpi import wpi
-    from three_ps_lcca_core.core.main import run_full_lcc_analysis
+    from three_ps_lcca_core import run_full_lcc_analysis
     monkeypatch.chdir(tmp_path)
-    data = run_full_lcc_analysis(copy.deepcopy(Input), wpi, report=True)["report"]["schedule_report"]
-    assert os.listdir(tmp_path) == []  # files only in debug mode
-    rows = {r["Activity"]: r for r in data["tables"]["activities"]["rows"]}
-    expected = resolve_schedule(example_params())["activities"]
-    for a, v in expected.items():
-        assert rows[a]["SPWF"] == round(v["spwf"], 6), a
-    assert rows["periodic_maintenance"]["Dropped_Events"] == 1
-    (year,) = [t for t in data["tables"]["timeline"]["rows"] if "periodic_maintenance" in t["Dropped"]]
-    assert year["Year"] == 60
-
-
-def test_full_analysis_no_report_writes_nothing(tmp_path, monkeypatch):
-    from fixed_inputs.Input import Input
-    from fixed_inputs.wpi import wpi
-    from three_ps_lcca_core.core.main import run_full_lcc_analysis
-    monkeypatch.chdir(tmp_path)
-    assert "report" not in run_full_lcc_analysis(copy.deepcopy(Input), wpi, report=False)
+    run_full_lcc_analysis(copy.deepcopy(Input), wpi)
     assert os.listdir(tmp_path) == []
 
 
 # ---------------------------------------------------------------------------
-# 7. Edge cases (boundaries, fractional months, long repairs)
+# 6. Edge cases (boundaries, fractional months, long repairs)
 # ---------------------------------------------------------------------------
 def test_rebuild_after_fractional_demolition_is_kept():
     # Demolition 5 months; cycle = 1 + 10 + 5/12. Demolitions start 11, 22 5/12, 33 10/12;

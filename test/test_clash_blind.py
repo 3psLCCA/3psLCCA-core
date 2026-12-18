@@ -1,6 +1,6 @@
 from three_ps_lcca_core.constants import DAYS_IN_YEAR
-from three_ps_lcca_core.inputs.input import GeneralParameters, MajorRepair, ReplacementCost, DemolitionDisposal
-from three_ps_lcca_core.core.utils.clash_detector import mark_clashes, dropped_events, durations_from_inputs, ACTIVITY_OF, ACTIVITIES, BLOCKS
+from three_ps_lcca_core.inputs.input import validate_input
+from three_ps_lcca_core.core.utils.clash_detector import dropped_events, durations_from_inputs, ACTIVITIES, BLOCKS
 
 import copy
 import math
@@ -10,8 +10,82 @@ import pytest
 
 
 # ---------------------------------------------------------------------------
-# Helpers (activities, matrix and mapping come from clash_detector)
+# Helpers (activities and matrix come from clash_detector)
 # ---------------------------------------------------------------------------
+
+# Cost name -> activity. The cases below are written as timelines of cost names, the way
+# the old engine called the detector; mark_clashes turns them into the events that
+# dropped_events takes.
+ACTIVITY_OF = {
+    # Demolition (reconstruction and end of life)
+    "demolition_cost": "demolition",
+    "demolition_carbon_cost": "demolition",
+    "demolition_vehicular_emission_cost": "demolition",
+    "ruc_demolition": "demolition",
+    "reuse_cost": "demolition",
+    "reuse_carbon_cost": "demolition",
+    "recycling_cost": "demolition",
+    "recycling_carbon_cost": "demolition",
+    "dumping_cost": "demolition",
+    "dumping_carbon_cost": "demolition",
+    # Construction (initial and reconstruction)
+    "initial_construction_cost": "construction",
+    "initial_material_carbon_emission_cost": "construction",
+    "initial_vehicular_emission_cost": "construction",
+    "initial_road_user_cost": "construction",
+    "time_cost_of_loan": "construction",
+    "cost_of_reconstruction_after_demolition": "construction",
+    "carbon_cost_of_reconstruction_after_demolition": "construction",
+    "reconstruction_vehicular_emission_cost": "construction",
+    "ruc_reconstruction": "construction",
+    # Major repair
+    "major_repair_cost": "major_repair",
+    "major_repair_material_carbon_emission_costs": "major_repair",
+    "major_repair_vehicular_emission_costs": "major_repair",
+    "major_repair_road_user_costs": "major_repair",
+    # Bearing replacement
+    "replacement_costs_for_bearings": "bearing_replacement",
+    "vehicular_emission_costs_for_replacement_of_bearings": "bearing_replacement",
+    "road_user_costs_for_replacement_of_bearings": "bearing_replacement",
+    # Expansion joint replacement
+    "replacement_costs_for_expansion_joints": "expansion_joint_replacement",
+    "vehicular_emission_costs_for_replacement_of_expansion_joints": "expansion_joint_replacement",
+    "road_user_costs_for_replacement_of_expansion_joints": "expansion_joint_replacement",
+    # Periodic maintenance (routine maintenance)
+    "periodic_maintenance": "periodic_maintenance",
+    "periodic_carbon_costs": "periodic_maintenance",
+    # Inspections
+    "major_inspection_costs": "major_inspection",
+    "routine_inspection_costs": "routine_inspection",
+}
+
+
+def mark_clashes(timeline, durations=None):
+    """
+    Copy of the timeline with every year marked: all original "components" are kept, plus
+        "clash_detected": True if any of that year's components is dropped,
+        "clashing_components": the components dropped (blocked by another activity),
+        "recommended_components": the components that go ahead.
+    The input is not changed. durations: activity -> years (missing = a point in time).
+    """
+    # One event per (year, activity)
+    events = sorted({(float(year), ACTIVITY_OF[item])
+                     for year, entry in timeline.items()
+                     for item in entry.get("components", {}) if item in ACTIVITY_OF})
+    dropped = {events[n] for n in dropped_events(events, durations)}
+
+    marked = {}
+    for year, entry in timeline.items():
+        components = entry.get("components", {})
+        out = [item for item in components if (float(year), ACTIVITY_OF.get(item)) in dropped]
+        marked[year] = {
+            **entry,
+            "clash_detected": bool(out),
+            "clashing_components": out,
+            "recommended_components": [item for item in components if item not in out],
+        }
+    return marked
+
 
 DEM = "demolition"
 CON = "construction"
@@ -279,7 +353,7 @@ def test_demolition_span_before_start_kept():
 
 def test_reconstruction_starts_when_demolition_ends():
     # DEM at 49.5 [49.5,50] then reconstruction at 50 [50,52] -> sequence, both kept
-    tl = {49.5: entry("total_demolition_and_disposal_costs", "ruc_demolition"),
+    tl = {49.5: entry("demolition_cost", "ruc_demolition"),
           50: entry("cost_of_reconstruction_after_demolition", "ruc_reconstruction")}
     out = mark_clashes(tl, {DEM: 0.5, CON: 2})
     assert dropped(out, 49.5) == dropped(out, 50) == []
@@ -681,10 +755,10 @@ def test_idempotent_on_own_output():
 def test_cost_values_irrelevant():
     # zero / negative / NaN / None costs do not change the decision
     tl = {0: {"pwf": 1.0, "inflation_factor": 1.0,
-              "components": {C[CON]: 0.0, C[RI]: float("nan"), "total_scrap_value": -1e9, C[PM]: None}}}
+              "components": {C[CON]: 0.0, C[RI]: float("nan"), "recycling_cost": -1e9, C[PM]: None}}}
     out = mark_clashes(tl)
-    # DEM (scrap value) wins; CON, RI, PM dropped
-    assert kept(out, 0) == ["total_scrap_value"]
+    # DEM (recycling) wins; CON, RI, PM dropped
+    assert kept(out, 0) == ["recycling_cost"]
     assert dropped(out, 0) == [C[CON], C[RI], C[PM]]
 
 
@@ -820,16 +894,23 @@ def test_duration_int_and_float_equivalent():
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf")])
-@pytest.mark.parametrize("make", [
-    lambda d: GeneralParameters(100, 150, 6.7, 5.15, 7.75, 0.5, 7666.272, d, False),
-    lambda d: MajorRepair(10, 10, 20, d),
-    lambda d: ReplacementCost(10, 25, d),
-    lambda d: DemolitionDisposal(10, 10, d),
+@pytest.mark.parametrize("path", [
+    ("general_parameters", "construction_period_months"),
+    ("use_stage", "major", "repair", "duration_in_months"),
+    ("use_stage", "replacement_of_bearings", "duration_in_days"),
+    ("end_of_life", "demolition", "duration_in_months"),
 ], ids=["construction", "major_repair", "replacement", "demolition"])
-def test_nan_or_inf_duration_rejected_by_inputs(make, bad):
-    # a NaN/inf duration would silently switch off clash detection, so the input classes reject it
-    with pytest.raises(ValueError):
-        make(bad)
+def test_nan_or_inf_duration_rejected_by_inputs(path, bad):
+    # a NaN/inf duration would silently switch off clash detection, so the validator rejects it
+    from fixed_inputs.Input import Input
+    data = copy.deepcopy(Input)
+    block = data
+    for key in path[:-1]:
+        block = block[key]
+    block[path[-1]] = bad
+    checked = validate_input(data)
+    assert not checked["success"]
+    assert any(".".join(path) in error for error in checked["errors"])
 
 
 def test_non_numeric_duration_raises():
@@ -923,7 +1004,7 @@ def test_realistic_lifecycle():
         3: entry("routine_inspection_costs"),
         5: entry("major_inspection_costs", "routine_inspection_costs", "periodic_maintenance"),
         15: entry("major_repair_cost", "periodic_maintenance", "routine_inspection_costs"),
-        49.5: entry("total_demolition_and_disposal_costs", "total_scrap_value", "routine_inspection_costs"),
+        49.5: entry("demolition_cost", "recycling_cost", "routine_inspection_costs"),
         50: entry("cost_of_reconstruction_after_demolition", "routine_inspection_costs"),
         51: entry("major_inspection_costs"),
         52: entry("routine_inspection_costs", "periodic_maintenance"),
@@ -936,7 +1017,7 @@ def test_realistic_lifecycle():
     assert dropped(out, 5) == ["routine_inspection_costs"]  # MI blocks RI
     assert dropped(out, 15) == ["periodic_maintenance"]  # MR blocks PM
     assert dropped(out, 49.5) == ["routine_inspection_costs"]  # demolition start [49.5,50]
-    assert kept(out, 49.5) == ["total_demolition_and_disposal_costs", "total_scrap_value"]
+    assert kept(out, 49.5) == ["demolition_cost", "recycling_cost"]
     assert dropped(out, 50) == ["routine_inspection_costs"]  # demolition end / rebuild start
     assert kept(out, 50) == ["cost_of_reconstruction_after_demolition"]
     assert dropped(out, 51) == ["major_inspection_costs"]  # inside reconstruction [50,52]
@@ -947,26 +1028,16 @@ def test_realistic_lifecycle():
 # durations_from_inputs
 # ---------------------------------------------------------------------------
 
-_MISSING = object()
-
-
-def stage(cp=24, dem=6, repair=_MISSING, days=_MISSING):
-    sp = {
-        "general": {"construction_period_months": cp},
-        "end_of_life_stage_costs": {"demolition_and_disposal": {
-            "duration_in_months": dem}},
-        "stage_costs": {
-            "major": {"repair": {}},
-            "replacement_of_bearings": {},
-            "replacement_of_expansion_joints": {},
+def stage(cp=24, dem=6, repair=0, days=0):
+    return {
+        "general_parameters": {"construction_period_months": cp},
+        "end_of_life": {"demolition": {"duration_in_months": dem}},
+        "use_stage": {
+            "major": {"repair": {"duration_in_months": repair}},
+            "replacement_of_bearings": {"duration_in_days": days},
+            "replacement_of_expansion_joints": {"duration_in_days": days},
         },
     }
-    if repair is not _MISSING:
-        sp["stage_costs"]["major"]["repair"]["duration_in_months"] = repair
-    if days is not _MISSING:
-        sp["stage_costs"]["replacement_of_bearings"]["duration_in_days"] = days
-        sp["stage_costs"]["replacement_of_expansion_joints"]["duration_in_days"] = days
-    return sp
 
 
 def test_dfi_typical_values():
@@ -985,17 +1056,19 @@ def test_dfi_only_five_keys():
     assert set(d) == {CON, DEM, MR, BJ, EJ}
 
 
-def test_dfi_missing_repair_duration_defaults_zero():
-    # duration_in_months missing -> 0
-    d = durations_from_inputs(stage())
-    assert d[MR] == 0
+def test_dfi_missing_repair_duration_raises_keyerror():
+    # The validator requires every duration, so a missing one is a KeyError here
+    sp = stage()
+    del sp["use_stage"]["major"]["repair"]["duration_in_months"]
+    with pytest.raises(KeyError):
+        durations_from_inputs(sp)
 
 
-def test_dfi_missing_replacement_days_defaults_zero():
-    # duration_in_days missing -> 0
-    d = durations_from_inputs(stage())
-    assert d[BJ] == 0
-    assert d[EJ] == 0
+def test_dfi_missing_replacement_days_raises_keyerror():
+    sp = stage()
+    del sp["use_stage"]["replacement_of_bearings"]["duration_in_days"]
+    with pytest.raises(KeyError):
+        durations_from_inputs(sp)
 
 
 def test_dfi_gregorian_year():
@@ -1027,9 +1100,9 @@ def test_dfi_returns_numbers():
 def test_dfi_ignores_extra_keys():
     # unrelated data in stage_params does not matter
     sp = stage(repair=3, days=90)
-    sp["general"]["random"] = "x"
+    sp["general_parameters"]["random"] = "x"
     sp["something_else"] = {"a": 1}
-    sp["stage_costs"]["major"]["repair"]["cost_per_repair"] = 123
+    sp["use_stage"]["major"]["repair"]["cost_per_repair"] = 123
     d = durations_from_inputs(sp)
     assert d[CON] == pytest.approx(2.0) and d[MR] == pytest.approx(0.25)
 
@@ -1045,7 +1118,7 @@ def test_dfi_does_not_mutate_input():
 def test_dfi_missing_construction_period_raises_keyerror():
     # ASSUMPTION: required keys accessed with [] -> KeyError when absent
     sp = stage()
-    del sp["general"]["construction_period_months"]
+    del sp["general_parameters"]["construction_period_months"]
     with pytest.raises(KeyError):
         durations_from_inputs(sp)
 
@@ -1053,16 +1126,15 @@ def test_dfi_missing_construction_period_raises_keyerror():
 def test_dfi_missing_demolition_duration_raises_keyerror():
     # ASSUMPTION: required demolition duration missing -> KeyError
     sp = stage()
-    del sp["end_of_life_stage_costs"]["demolition_and_disposal"][
-        "duration_in_months"]
+    del sp["end_of_life"]["demolition"]["duration_in_months"]
     with pytest.raises(KeyError):
         durations_from_inputs(sp)
 
 
 def test_dfi_missing_use_stage_section_raises_keyerror():
-    # ASSUMPTION: missing "stage_costs" section -> KeyError (spec uses [] access)
+    # ASSUMPTION: missing "use_stage" section -> KeyError (spec uses [] access)
     sp = stage()
-    del sp["stage_costs"]
+    del sp["use_stage"]
     with pytest.raises(KeyError):
         durations_from_inputs(sp)
 

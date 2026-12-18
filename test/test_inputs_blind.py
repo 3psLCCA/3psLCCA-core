@@ -4,8 +4,8 @@ Every case starts from a deep copy of the fixed test inputs (fixed_inputs.Input 
 Input_global), applies one or more mutations and checks one of three expectations:
 
   OK      -> must run and return finite numbers + a sane cash_flow
-  RAISE   -> must raise a clear ValueError / TypeError / KeyError
-  EITHER  -> may raise a clear exception, but must never return NaN/inf or insane years
+  RAISE   -> must return success False with the input errors
+  EITHER  -> may return input errors, but must never return NaN/inf or insane years
 
 Run with:  PYTHONPATH=src python -m pytest test/test_inputs_blind.py -q -p no:cacheprovider -rf
 """
@@ -16,7 +16,8 @@ import threading
 
 import pytest
 
-from three_ps_lcca_core.core.main import run_full_lcc_analysis
+from three_ps_lcca_core import run_full_lcc_analysis
+from three_ps_lcca_core.inputs.input import validate_input
 from three_ps_lcca_core.constants import DAYS_IN_YEAR, DAYS_PER_MONTH
 from fixed_inputs.Input import Input
 from fixed_inputs.Input_global import Input_global
@@ -28,11 +29,16 @@ from fixed_inputs.wpi import wpi as WPI
 # ---------------------------------------------------------------------------
 
 OK, RAISE, EITHER = "ok", "raise", "either"
-CLEAR_ERRORS = (ValueError, TypeError, KeyError)
+class EngineErrors(Exception):
+    """call() raises this when the engine returns success False, so a test can expect it.
+    Any other exception is a crash, and fails the test."""
+
+
+CLEAR_ERRORS = (EngineErrors,)
 TIMEOUT_S = 90
 
-# construction costs are a section of the input (same values in both examples)
-CC = copy.deepcopy(Input["construction_costs"])
+# initial_stage is a section of the input (same values in both examples)
+CC = copy.deepcopy(Input["initial_stage"])
 
 BASES = {"L": Input, "G": Input_global}
 
@@ -41,15 +47,16 @@ TR = ("traffic_and_road_data",)
 VD = TR + ("vehicle_data",)
 AI = TR + ("road_and_detour",)
 SEV = TR + ("accident_severity_distribution",)
-MSP = ("maintenance_and_stage_parameters",)
-USC = MSP + ("stage_costs",)
+USC = ("use_stage",)
 RI = USC + ("routine", "inspection")
 RM = USC + ("routine", "maintenance")
 MI = USC + ("major", "inspection")
 MR = USC + ("major", "repair")
 BJ = USC + ("replacement_of_bearings",)
 EJ = USC + ("replacement_of_expansion_joints",)
-EOL = MSP + ("end_of_life_stage_costs", "demolition_and_disposal")
+EOLS = ("end_of_life",)
+EOL = EOLS + ("demolition",)
+ROUTES = [EOLS + (route,) for route in ("reuse", "scrap", "dumping")]
 RUC = ("daily_road_user_cost_with_vehicular_emissions",)
 REHAB = "interval_in_years"
 
@@ -88,21 +95,21 @@ def build(base, muts=()):
     return data
 
 
-def call(inp, cc="default", wpi="default", debug=False, timeout=TIMEOUT_S):
+def call(inp, cc="default", wpi="default", detect_clashes=False, timeout=TIMEOUT_S):
     """Call the engine in a daemon thread so a hang fails instead of blocking the suite.
-    cc, when given, replaces inp["construction_costs"] (DEL removes the section)."""
+    cc, when given, replaces inp["initial_stage"] (DEL removes the section)."""
     if not (isinstance(cc, str) and cc == "default"):
         inp = dict(inp)
         if cc is DEL:
-            inp.pop("construction_costs", None)
+            inp.pop("initial_stage", None)
         else:
-            inp["construction_costs"] = cc
+            inp["initial_stage"] = cc
     w = copy.deepcopy(WPI) if wpi == "default" else wpi
     box = {}
 
     def target():
         try:
-            box["result"] = run_full_lcc_analysis(inp, wpi=w, debug=debug)
+            box["result"] = run_full_lcc_analysis(inp, wpi=w, cash_flow=True, detect_clashes=detect_clashes)
         except BaseException as e:  # noqa: BLE001
             box["error"] = e
 
@@ -113,7 +120,10 @@ def call(inp, cc="default", wpi="default", debug=False, timeout=TIMEOUT_S):
         pytest.fail(f"HANG: engine did not return within {timeout}s")
     if "error" in box:
         raise box["error"]
-    return box["result"]
+    output = box["result"]
+    if not output["success"]:
+        raise EngineErrors("\n".join(output["errors"]))
+    return output["result"]
 
 
 def _is_num(v):
@@ -247,8 +257,8 @@ SPELLING = [
          [(VD + ("big_cars", "vehicles_per_day"), Rename("vehicles_per_days"))], RAISE),
     case("G-misspell-total_daily_RUC", "G", [(RUC + ("total_daily_ruc",), Rename("total_daily_RUC"))], RAISE),
     case("L-misspell-severity-fatall", "L", [(SEV + ("fatal_percent",), Rename("fatall_percent"))], RAISE),
-    case("L-misspell-end_of_life_stage_cost", "L",
-         [(MSP + ("end_of_life_stage_costs",), Rename("end_of_life_stage_cost"))], RAISE),
+    case("L-misspell-end_of_life", "L", [(EOLS, Rename("end_of_life_stage"))], RAISE),
+    case("L-misspell-scrap", "L", [(EOLS + ("scrap",), Rename("scrapp"))], RAISE),
     case("L-misspell-bearing-block", "L",
          [(BJ, Rename("replacement_of_bearing"))], RAISE),
     # ASSUMPTION: unknown extra keys are ignored (possibly with a warning)
@@ -261,10 +271,12 @@ SPELLING = [
 MISSING_BLOCKS = [
     case("L-missing-general_parameters", "L", [(GP, DEL)], RAISE),
     case("G-missing-general_parameters", "G", [(GP, DEL)], RAISE),
-    case("L-missing-maintenance_block", "L", [(MSP, DEL)], RAISE),
-    case("G-missing-maintenance_block", "G", [(MSP, DEL)], RAISE),
-    case("L-missing-stage_costs", "L", [(USC, DEL)], RAISE),
-    case("L-missing-end_of_life", "L", [(MSP + ("end_of_life_stage_costs",), DEL)], RAISE),
+    case("L-missing-use_stage", "L", [(USC, DEL)], RAISE),
+    case("G-missing-use_stage", "G", [(USC, DEL)], RAISE),
+    case("L-missing-end_of_life", "L", [(EOLS, DEL)], RAISE),
+    case("G-missing-end_of_life", "G", [(EOLS, DEL)], RAISE),
+    case("G-extra-key-in-end_of_life", "G", [(EOLS + ("landfill",), {"cost": 0, "emissions_in_kgCO2e": 0})], RAISE),
+    case("G-extra-key-in-use_stage", "G", [(USC + ("painting",), {})], RAISE),
     case("L-missing-routine", "L", [(USC + ("routine",), DEL)], RAISE),
     case("L-missing-major", "L", [(USC + ("major",), DEL)], RAISE),
     case("G-missing-bearing-block", "G", [(BJ, DEL)], RAISE),
@@ -274,6 +286,7 @@ MISSING_BLOCKS = [
     case("L-missing-routine-inspection", "L", [(RI, DEL)], RAISE),
     case("L-missing-major-repair", "L", [(MR, DEL)], RAISE),
     case("L-missing-demolition", "L", [(EOL, DEL)], RAISE),
+    *[case(f"G-missing-{path[-1]}", "G", [(path, DEL)], RAISE) for path in ROUTES],
     case("L-missing-traffic-block", "L", [(TR, DEL)], RAISE),
     case("L-missing-vehicle_data", "L", [(VD, DEL)], RAISE),
     case("L-missing-road_and_detour", "L", [(AI, DEL)], RAISE),
@@ -283,7 +296,8 @@ MISSING_BLOCKS = [
     case("G-missing-total_emission_kgCO2e", "G",
          [(RUC + ("total_carbon_emission", "total_emission_kgCO2e"), DEL)], RAISE),
     case("G-missing-total_daily_ruc", "G", [(RUC + ("total_daily_ruc",), DEL)], RAISE),
-    case("L-block-is-None-stage_costs", "L", [(USC, None)], RAISE),
+    case("L-block-is-None-use_stage", "L", [(USC, None)], RAISE),
+    case("G-block-is-None-scrap", "G", [(EOLS + ("scrap",), None)], RAISE),
     case("L-block-is-list-vehicle_data", "L", [(VD, [])], RAISE),
     case("G-block-is-string-general", "G", [(GP, "general")], RAISE),
 ]
@@ -303,7 +317,7 @@ def _leaves(d, prefix=()):
 
 
 GP_KEYS = list(Input["general_parameters"])
-MAINT_LEAVES = list(_leaves(Input["maintenance_and_stage_parameters"], MSP))
+MAINT_LEAVES = list(_leaves(Input["use_stage"], USC)) + list(_leaves(Input["end_of_life"], EOLS))
 AI_KEYS = list(Input["traffic_and_road_data"]["road_and_detour"])
 
 
@@ -327,7 +341,7 @@ def test_removed_general_fields_rejected(old_key, val):
     check(RAISE, build("L", [(GP + (old_key,), val)]))
 
 
-@pytest.mark.parametrize("path", MAINT_LEAVES, ids=["/".join(p[2:]) for p in MAINT_LEAVES])
+@pytest.mark.parametrize("path", MAINT_LEAVES, ids=["/".join(p) for p in MAINT_LEAVES])
 def test_missing_maintenance_leaf(path):
     # ASSUMPTION: every key shown in the example maintenance block is required
     check(RAISE, build("L", [(path, DEL)]))
@@ -390,7 +404,8 @@ GP_VALUES = [
     case("construction-0", "L", [(GP + ("construction_period_months",), 0)], OK),
     case("construction-neg", "G", [(GP + ("construction_period_months",), -3)], RAISE),
     case("scc-0", "L", [(GP + ("social_cost_of_carbon_per_tco2e",), 0)], OK),
-    case("scc-neg", "G", [(GP + ("social_cost_of_carbon_per_tco2e",), -7666.272)], RAISE),
+    # some country values of the social cost of carbon are below 0 (sign rule)
+    case("scc-neg", "G", [(GP + ("social_cost_of_carbon_per_tco2e",), -7666.272)], OK),
     case("scc-tiny", "G", [(GP + ("social_cost_of_carbon_per_tco2e",), 1e-12)], OK),
     case("scc-str", "L", [(GP + ("social_cost_of_carbon_per_tco2e",), "7666")], RAISE),
     case("scc-old-name-only", "L", [(GP + ("social_cost_of_carbon_per_tco2e",), DEL),
@@ -556,7 +571,7 @@ def test_timeline_fractional_interval_years_unique_and_ordered_parseable():
 # ---------------------------------------------------------------------------
 
 AMOUNT_KEYS = {"cost_per_inspection", "cost_per_maintenance", "kgCO2e_per_maintenance", "cost_per_repair",
-               "kgCO2e_per_repair", "cost_per_replacement", "cost_per_demolition", "kgCO2e_per_demolition"}
+               "kgCO2e_per_repair", "cost_per_replacement", "cost", "emissions_in_kgCO2e"}
 AMOUNT_LEAVES = [p for p in MAINT_LEAVES if p[-1] in AMOUNT_KEYS]
 
 # the removed percentage field next to each amount, as (block path, old key)
@@ -573,18 +588,22 @@ OLD_PCT = [
 ]
 
 
-def test_all_ten_amounts_present():
-    assert len(AMOUNT_LEAVES) == 10
+def test_all_amounts_present():
+    # 8 in use_stage; cost and emissions of demolition, reuse, scrap and dumping
+    assert len(AMOUNT_LEAVES) == 16
 
 
 @pytest.mark.parametrize("val,exp", [(-1, RAISE), (0, OK), (1e9, OK), ("10", RAISE), (NAN, RAISE), (None, RAISE)],
                          ids=["neg", "zero", "huge", "str", "nan", "None"])
-@pytest.mark.parametrize("path", AMOUNT_LEAVES, ids=["/".join(p[2:]) for p in AMOUNT_LEAVES])
+@pytest.mark.parametrize("path", AMOUNT_LEAVES, ids=["/".join(p) for p in AMOUNT_LEAVES])
 def test_maintenance_amounts(path, val, exp):
+    # Sign rule: emissions and the end-of-life routes may be negative; costs may not
+    if val == -1 and ("kgCO2e" in path[-1] or path[:-1] in ROUTES):
+        exp = OK
     check(exp, build("G", [(path, val)]))
 
 
-@pytest.mark.parametrize("block,old", OLD_PCT, ids=["/".join(b[2:]) + "/" + o for b, o in OLD_PCT])
+@pytest.mark.parametrize("block,old", OLD_PCT, ids=["/".join(b) + "/" + o for b, o in OLD_PCT])
 def test_removed_percentage_field_rejected(block, old):
     check(RAISE, build("G", [(block + (old,), 50)]))
 
@@ -592,7 +611,7 @@ def test_removed_percentage_field_rejected(block, old):
 def test_amounts_used_when_construction_cost_is_zero():
     # the reason for the change: maintenance no longer depends on initial construction cost
     # the example has 0 demolition cost, so give it one to see end of life priced on its own
-    res = call(build("G", [(EOL + ("cost_per_demolition",), 1000)]), cc=ic_with(cost=0, emissions_in_kgCO2e=0))
+    res = call(build("G", [(EOL + ("cost",), 1000)]), cc=ic_with(cost=0, emissions_in_kgCO2e=0))
     use = res["use_stage"]
     assert use["economic"]["routine_inspection_costs"] > 0
     assert use["economic"]["periodic_maintenance"] > 0
@@ -611,10 +630,11 @@ def walk_values(obj):
 
 def test_carbon_amount_converted_with_scc():
     # 1000 kg = 1 tonne -> cost = SCC (project currency), before present-worth factors
-    from three_ps_lcca_core.core.stage_cost_v2.costs import activity_costs
+    from three_ps_lcca_core.core.stage_cost.costs import event_cost
     scc = build("G")["general_parameters"]["social_cost_of_carbon_per_tco2e"]
-    # 1000 kg, one event (SPWF 1), no closure
-    assert activity_costs(0, 1000, 0, 1, scc / 1000, 0, 0)["carbon_cost"] == pytest.approx(scc)
+    # 1000 kg, one event, no closure
+    assert event_cost(cost=0, kgco2e=1000, days_closed=0, carbon_cost_per_kg=scc / 1000,
+                      daily_ruc=0, daily_emission_kg=0)["carbon_cost"] == pytest.approx(scc)
 
 
 # ---------------------------------------------------------------------------
@@ -805,18 +825,18 @@ def cc_with(**kv):
 
 
 def ic_with(**kv):
-    """CC with keys of the initial_construction block changed (DEL removes one)."""
+    """CC with keys of the construction block changed (DEL removes one)."""
     d = copy.deepcopy(CC)
     for k, v in kv.items():
         if v is DEL:
-            del d["initial_construction"][k]
+            del d["construction"][k]
         else:
-            d["initial_construction"][k] = v
+            d["construction"][k] = v
     return d
 
 
-IC = CC["initial_construction"]
-ALL_ZERO = {"initial_construction": {"cost": 0, "emissions_in_kgCO2e": 0}, "total_scrap_value_after_demolition": 0}
+IC = CC["construction"]
+ALL_ZERO = {"construction": {"cost": 0, "emissions_in_kgCO2e": 0}}
 
 COSTS = [
     # ASSUMPTION: a zero-cost structure is degenerate but computable
@@ -824,20 +844,17 @@ COSTS = [
     case("cc-initial-zero", "L", [], OK, cc=ic_with(cost=0)),
     case("cc-initial-negative", "G", [], RAISE, cc=ic_with(cost=-1)),
     case("cc-carbon-zero", "L", [], OK, cc=ic_with(emissions_in_kgCO2e=0)),
-    case("cc-carbon-negative", "G", [], RAISE, cc=ic_with(emissions_in_kgCO2e=-5)),
+    # for example carbon stored in timber (sign rule)
+    case("cc-carbon-negative", "G", [], OK, cc=ic_with(emissions_in_kgCO2e=-5)),
     case("cc-carbon-nan", "G", [], RAISE, cc=ic_with(emissions_in_kgCO2e=NAN)),
-    case("cc-initial-block-missing", "G", [], RAISE, cc=cc_with(initial_construction=DEL)),
-    case("cc-initial-block-None", "L", [], RAISE, cc=cc_with(initial_construction=None)),
-    case("cc-initial-block-number", "G", [], RAISE, cc=cc_with(initial_construction=12843979.44)),
-    case("cc-initial-block-extra-key", "G", [], RAISE, cc=ic_with(cost_per_m2=5)),
-    # the old flat keys are not accepted inside the section
+    case("cc-construction-block-missing", "G", [], RAISE, cc=cc_with(construction=DEL)),
+    case("cc-construction-block-None", "L", [], RAISE, cc=cc_with(construction=None)),
+    case("cc-construction-block-number", "G", [], RAISE, cc=cc_with(construction=12843979.44)),
+    case("cc-construction-block-extra-key", "G", [], RAISE, cc=ic_with(cost_per_m2=5)),
+    # the old keys are not accepted inside the section
     case("cc-old-flat-cost-key", "G", [], RAISE, cc=cc_with(initial_construction_cost=12843979.44)),
-    case("cc-old-scrap-key", "L", [], RAISE,
-         cc=cc_with(total_scrap_value_after_demolition=DEL, total_scrap_value=2164095.02)),
-    # the scrap value is a credit and is always entered as >= 0
-    case("cc-scrap-negative", "G", [], RAISE, cc=cc_with(total_scrap_value_after_demolition=-2164095.02)),
-    case("cc-scrap-zero", "L", [], OK, cc=cc_with(total_scrap_value_after_demolition=0)),
-    case("cc-scrap-gt-initial", "G", [], EITHER, cc=cc_with(total_scrap_value_after_demolition=1e9)),
+    case("cc-old-initial_construction-key", "G", [], RAISE, cc=cc_with(construction=DEL, initial_construction=IC)),
+    case("cc-old-scrap-key", "L", [], RAISE, cc=cc_with(total_scrap_value_after_demolition=2164095.02)),
     case("cc-empty", "G", [], RAISE, cc={}),
     case("cc-None", "G", [], RAISE, cc=None),
     case("cc-list", "G", [], RAISE, cc=[1, 2, 3, 4]),
@@ -845,22 +862,54 @@ COSTS = [
     case("cc-extra-key", "G", [], RAISE, cc=cc_with(contingency=1000)),
     case("cc-section-missing-L", "L", [], RAISE, cc=DEL),
     case("cc-section-missing-G", "G", [], RAISE, cc=DEL),
-    case("cc-scrap-None", "G", [], RAISE, cc=cc_with(total_scrap_value_after_demolition=None)),
     case("cc-initial-str", "G", [], RAISE, cc=ic_with(cost="12843979.44")),
     case("cc-initial-None", "L", [], RAISE, cc=ic_with(cost=None)),
     case("cc-initial-nan", "G", [], RAISE, cc=ic_with(cost=NAN)),
     case("cc-initial-inf", "G", [], RAISE, cc=ic_with(cost=INF)),
     case("cc-initial-bool", "G", [], RAISE, cc=ic_with(cost=True)),
-    case("cc-tiny", "G", [], OK, cc={"initial_construction": {k: 1e-12 for k in IC}, "total_scrap_value_after_demolition": 1e-12}),
-    case("cc-int-values", "L", [], OK, cc={"initial_construction": {k: int(v) for k, v in IC.items()},
-                                           "total_scrap_value_after_demolition": int(CC["total_scrap_value_after_demolition"])}),
-    case("cc-missing-total_scrap_value_after_demolition", "G", [], RAISE, cc=cc_with(total_scrap_value_after_demolition=DEL)),
-    case("cc-str-total_scrap_value_after_demolition", "L", [], RAISE, cc=cc_with(total_scrap_value_after_demolition=str(CC["total_scrap_value_after_demolition"]))),
+    case("cc-tiny", "G", [], OK, cc={"construction": {k: 1e-12 for k in IC}}),
+    case("cc-int-values", "L", [], OK, cc={"construction": {k: int(v) for k, v in IC.items()}}),
 ] + [
     case(f"cc-missing-initial-{k}", "G", [], RAISE, cc=ic_with(**{k: DEL})) for k in IC
 ] + [
     case(f"cc-str-initial-{k}", "L", [], RAISE, cc=ic_with(**{k: str(IC[k])})) for k in IC
 ]
+
+# Reuse, scrap and dumping: the caller decides the sign
+END_OF_LIFE_ROUTES = [
+    case(f"{path[-1]}-{key}-{name}", "G", [(path + (key,), value)], expect)
+    for path in ROUTES
+    for key in ("cost", "emissions_in_kgCO2e")
+    for name, value, expect in [("negative", -1, OK), ("zero", 0, OK), ("huge", 1e9, OK),
+                                ("None", None, RAISE), ("str", "10", RAISE), ("nan", NAN, RAISE),
+                                ("missing", DEL, RAISE)]
+] + [
+    case(f"{path[-1]}-extra-key", "G", [(path + ("value",), 5)], RAISE) for path in ROUTES
+]
+
+
+@pytest.mark.parametrize("base,muts,expect,kw", END_OF_LIFE_ROUTES)
+def test_end_of_life_routes(base, muts, expect, kw):
+    check(expect, build(base, muts), **kw)
+
+
+def test_end_of_life_routes_priced_at_each_demolition():
+    # each route = amount x SPWF of the demolition, returned as entered (not subtracted)
+    from three_ps_lcca_core.core.stage_cost.schedule import schedule
+    muts = [(EOL + ("duration_in_months",), 1)] + [
+        (path + (key,), value) for path, values in zip(ROUTES, [(10, 1000), (20, 2000), (30, 3000)])
+        for key, value in zip(("cost", "emissions_in_kgCO2e"), values)]
+    inp = build("G", muts)
+    res = call(inp)
+    gp = inp["general_parameters"]
+    activities = schedule(inp)["activities"]
+    per_kg = gp["social_cost_of_carbon_per_tco2e"] / 1000
+    for stage, activity in (("reconstruction", "demolition"), ("end_of_life", "final_demolition")):
+        spwf = activities[activity]["spwf"]
+        assert spwf > 0
+        for route, (cost, kg) in zip(("reuse", "scrap", "dumping"), [(10, 1000), (20, 2000), (30, 3000)]):
+            assert res[stage]["economic"][f"{route}_cost"] == pytest.approx(cost * spwf)
+            assert res[stage]["environmental"][f"{route}_carbon_cost"] == pytest.approx(kg * per_kg * spwf)
 
 
 @pytest.mark.parametrize("base,muts,expect,kw", COSTS)
@@ -890,76 +939,57 @@ def test_initial_carbon_priced_with_scc():
 
 
 # ---------------------------------------------------------------------------
-# 9. Debug mode (written into a temp cwd)
+# 9. Clash detection on
 # ---------------------------------------------------------------------------
 
-DEBUG = [
-    case("debug-L-baseline", "L", [], OK),
-    case("debug-G-baseline", "G", [], OK),
-    case("debug-G-service1-construction18", "G", gp(service_life_years=1, analysis_period_years=10,
-                                                    construction_period_months=18), OK),
-    case("debug-L-everything-every-year", "L", every_year("L"), OK),
-    case("debug-G-invalid-interval-0", "G", [(MR + (REHAB,), 0)], RAISE),
-    case("debug-L-missing-traffic", "L", [(TR, DEL)], RAISE),
+CLASHES = [
+    case("clashes-L-baseline", "L", [], OK),
+    case("clashes-G-baseline", "G", [], OK),
+    case("clashes-G-service1-construction18", "G", gp(service_life_years=1, analysis_period_years=10,
+                                                      construction_period_months=18), OK),
+    case("clashes-L-everything-every-year", "L", every_year("L"), OK),
+    case("clashes-G-invalid-interval-0", "G", [(MR + (REHAB,), 0)], RAISE),
+    case("clashes-L-missing-traffic", "L", [(TR, DEL)], RAISE),
 ]
 
 
-@pytest.mark.parametrize("base,muts,expect,kw", DEBUG)
-def test_debug_mode(base, muts, expect, kw, tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    check(expect, build(base, muts), debug=True, **kw)
+@pytest.mark.parametrize("base,muts,expect,kw", CLASHES)
+def test_clash_detection_on(base, muts, expect, kw):
+    check(expect, build(base, muts), detect_clashes=True, **kw)
 
 
-def test_metadata_input_with_zero_traffic():
-    """InputMetaData keeps no traffic block when all counts are 0: it must give the same result as the dict."""
-    from three_ps_lcca_core.inputs.input import InputMetaData
-
-    data = copy.deepcopy(Input)
-    for vehicle in data["traffic_and_road_data"]["vehicle_data"].values():
-        vehicle["vehicles_per_day"] = 0
-    metadata = InputMetaData.from_dict(data)
-    assert metadata.traffic_and_road_data is None
-
-    from_metadata = run_full_lcc_analysis(metadata, wpi=WPI, report=False)
-    from_dict = run_full_lcc_analysis(data, wpi=WPI, report=False)
-    assert from_metadata == from_dict
+def test_zero_traffic_needs_no_traffic_block():
+    """All counts 0: the clean input keeps no traffic block, and the run needs no WPI."""
+    data = _zero_traffic_input()
+    assert validate_input(data)["inputs"]["traffic_and_road_data"] is None
+    assert call(data, wpi=None) == call(_zero_traffic_input(), wpi=WPI)
 
 
 @pytest.mark.parametrize("value", [None, 0.1, "0.1,0.1", (0.1, 0.1), {"h1": 0.1}])
 def test_peak_hours_not_a_list_gives_a_clear_error(value):
     # Without this check, None and 0.1 gave a raw "object is not iterable" error
-    from three_ps_lcca_core.inputs.input import AdditionalInputs
-
-    road = copy.deepcopy(Input["traffic_and_road_data"]["road_and_detour"])
-    road["peak_hour_traffic_fraction_per_hour"] = value
-    with pytest.raises(TypeError, match=r"must be a list of numbers.*Use \[\] for no peak hours"):
-        AdditionalInputs(**road)
-
-
-def test_detailed_metadata_with_global_flag_is_rejected():
-    # Before: it ran the detailed cost while the results said the traffic data was ignored
-    from three_ps_lcca_core.inputs.input import InputMetaData
-
     data = copy.deepcopy(Input)
-    data["general_parameters"]["use_global_road_user_calculations"] = True
-    with pytest.raises(ValueError, match="Use InputGlobalMetaData for global mode"):
-        InputMetaData.from_dict(data)
+    data["traffic_and_road_data"]["road_and_detour"]["peak_hour_traffic_fraction_per_hour"] = value
+    with pytest.raises(EngineErrors, match=r"peak_hour_traffic_fraction_per_hour: must be a list of numbers.*\[\] for no peak hours"):
+        call(data, wpi=WPI)
 
 
 def test_global_flag_without_global_block_gives_a_clear_error():
     # Before: a raw KeyError
     data = copy.deepcopy(Input)
     data["general_parameters"]["use_global_road_user_calculations"] = True
-    with pytest.raises(ValueError, match="requires the 'daily_road_user_cost_with_vehicular_emissions' block"):
-        run_full_lcc_analysis(data, wpi=WPI, report=False)
+    with pytest.raises(EngineErrors, match="daily_road_user_cost_with_vehicular_emissions: missing"):
+        call(data, wpi=WPI)
 
 
 @pytest.mark.parametrize("mode,path", [
     ("G", ("daily_road_user_cost_with_vehicular_emissions", "total_carbon_emission")),
     ("G", ("daily_road_user_cost_with_vehicular_emissions", "total_daily_ruc")),
-    ("G", ("construction_costs",)),
-    ("L", ("construction_costs",)),
-    ("L", ("maintenance_and_stage_parameters",)),
+    ("G", ("initial_stage",)),
+    ("L", ("initial_stage",)),
+    ("L", ("use_stage",)),
+    ("G", ("end_of_life",)),
+    ("L", ("end_of_life", "scrap")),
 ])
 def test_missing_key_gives_a_clear_error(mode, path):
     # Before: a raw KeyError
@@ -968,8 +998,8 @@ def test_missing_key_gives_a_clear_error(mode, path):
     for key in path[:-1]:
         block = block[key]
     del block[path[-1]]
-    with pytest.raises(ValueError, match=f"Missing the required key '{'.'.join(path)}'"):
-        run_full_lcc_analysis(data, wpi=WPI, report=False)
+    with pytest.raises(EngineErrors, match=f"{'.'.join(path)}: missing"):
+        call(data, wpi=WPI)
 
 
 @pytest.mark.parametrize("year", [True, "2024", 0, -1, NAN, 2024.5, None, "missing"])
@@ -980,65 +1010,44 @@ def test_bad_wpi_year_gives_a_warning_not_an_error(year):
         del wpi["year"]
     else:
         wpi["year"] = year
-    with pytest.warns(UserWarning, match="WPI year is metadata"):
-        results = run_full_lcc_analysis(copy.deepcopy(Input), wpi=wpi, report=False)
-    assert any("WPI year is metadata" in message for message in results["warnings"])
-    assert results == {**run_full_lcc_analysis(copy.deepcopy(Input), wpi=WPI, report=False), "warnings": results["warnings"]}
+    output = run_full_lcc_analysis(copy.deepcopy(Input), wpi=wpi)
+    assert any(message.startswith("wpi.year:") for message in output["warnings"])
+    assert output["result"] == run_full_lcc_analysis(copy.deepcopy(Input), wpi=WPI)["result"]
 
 
 def test_good_wpi_year_gives_no_year_warning():
-    results = run_full_lcc_analysis(copy.deepcopy(Input), wpi=WPI, report=False)
-    assert not any("WPI year" in message for message in results["warnings"])
+    output = run_full_lcc_analysis(copy.deepcopy(Input), wpi=WPI)
+    assert not any(message.startswith("wpi.year:") for message in output["warnings"])
 
 
 def test_missing_field_inside_a_block_gives_a_clear_error():
     # Before: Python's "missing 1 required positional argument: 'cost'"
     data = copy.deepcopy(Input)
-    del data["construction_costs"]["initial_construction"]["cost"]
-    with pytest.raises(ValueError, match="Missing the required key 'construction_costs.initial_construction.cost'"):
-        run_full_lcc_analysis(data, wpi=WPI, report=False)
+    del data["initial_stage"]["construction"]["cost"]
+    with pytest.raises(EngineErrors, match="initial_stage.construction.cost: missing"):
+        call(data, wpi=WPI)
 
 
-@pytest.mark.parametrize("key", ["initial_construction", "replacement_of_bearings"])
-def test_block_that_is_not_a_dict_gives_a_clear_error(key):
+@pytest.mark.parametrize("stage,key", [("initial_stage", "construction"), ("use_stage", "replacement_of_bearings")])
+def test_block_that_is_not_a_dict_gives_a_clear_error(stage, key):
     # Before: "Value after ** must be a mapping, not int"
     data = copy.deepcopy(Input)
-    if key == "initial_construction":
-        data["construction_costs"][key] = 5
-    else:
-        data["maintenance_and_stage_parameters"]["stage_costs"][key] = 5
-    with pytest.raises(TypeError, match=rf"\.{key}' must be a dict of values, got 5"):
-        run_full_lcc_analysis(data, wpi=WPI, report=False)
-
-
-def test_debug_dir_puts_the_debug_files_in_that_folder(tmp_path, monkeypatch):
-    # Before: the files always went to ./debug and ./report of the current folder
-    run_folder = tmp_path / "run"
-    target_folder = tmp_path / "out"
-    run_folder.mkdir()
-    monkeypatch.chdir(run_folder)
-    run_full_lcc_analysis(copy.deepcopy(Input), wpi=WPI, debug=True, debug_dir=target_folder)
-    assert list(run_folder.iterdir()) == []
-    assert (target_folder / "debug" / "A0_Core_Inputs.json").is_file()
-    assert (target_folder / "report" / "stage_cost_report.json").is_file()
-
-
-def test_debug_dir_that_is_not_a_path_gives_a_clear_error():
-    with pytest.raises(TypeError, match="debug_dir must be a folder path"):
-        run_full_lcc_analysis(copy.deepcopy(Input), wpi=WPI, debug=True, debug_dir=5)
+    data[stage][key] = 5
+    with pytest.raises(EngineErrors, match=f"{stage}.{key}: must be a dict of values, got 5"):
+        call(data, wpi=WPI)
 
 
 @pytest.mark.parametrize("stage_costs,message", [
-    # A key at the wrong level: the error shows where it belongs
-    ({"routine": {}, "inspection": {}}, "Missing the required key 'maintenance_and_stage_parameters.stage_costs.routine.inspection'"),
+    # A key at the wrong level: the error names the unknown key and the missing one
+    ({"routine": {}, "inspection": {}}, "use_stage.inspection: unknown key(.|\n)*use_stage.routine.inspection: missing"),
     # A list in place of a dict: before, Python's "list indices must be integers or slices, not str"
-    ([], "'maintenance_and_stage_parameters.stage_costs' must be a dict of values, got"),
+    ([], "use_stage: must be a dict of values, got"),
 ])
 def test_nested_block_error_gives_the_full_path(stage_costs, message):
     data = copy.deepcopy(Input)
-    data["maintenance_and_stage_parameters"]["stage_costs"] = stage_costs
-    with pytest.raises((ValueError, TypeError), match=message):
-        run_full_lcc_analysis(data, wpi=WPI, report=False)
+    data["use_stage"] = stage_costs
+    with pytest.raises(EngineErrors, match=message):
+        call(data, wpi=WPI)
 
 
 def _zero_traffic_input():
@@ -1054,18 +1063,19 @@ def test_wpi_that_is_not_used_is_not_checked(data_maker):
     bad_wpi = copy.deepcopy(WPI)
     bad_wpi["WPI"]["lcv"]["petrol"] = -1
     bad_wpi["WPI"]["unknown_vehicle"] = {}
-    run_full_lcc_analysis(data_maker(), wpi=bad_wpi, report=False)
+    call(data_maker(), wpi=bad_wpi)
 
 
 def test_wpi_that_is_used_is_checked():
     bad_wpi = copy.deepcopy(WPI)
     bad_wpi["WPI"]["lcv"]["petrol"] = -1
-    with pytest.raises(ValueError, match="WPI.lcv: petrol must be > 0"):
-        run_full_lcc_analysis(copy.deepcopy(Input), wpi=bad_wpi, report=False)
+    with pytest.raises(EngineErrors, match="WPI.lcv.petrol: must be > 0, got -1"):
+        call(copy.deepcopy(Input), wpi=bad_wpi)
 
 
-def test_rough_road_with_speed_below_0_fails_in_validation():
-    # The IRC speed equations go below 0 on a very rough road: the validator stops the run
+def test_rough_road_with_speed_below_0_stops_the_run():
+    # The IRC speed equations go below 0 on a very rough road: the run returns it as an error.
+    # It is found when the speed is worked out, after the validator.
     inp = build("L", [(AI + ("road_roughness_mm_per_km",), 60000)])
-    with pytest.raises(ValueError, match=r"Input validation failed:\n.*road_and_detour: speed for .* must be positive"):
+    with pytest.raises(EngineErrors, match=r"speed for .* must be positive"):
         call(inp)

@@ -8,8 +8,6 @@ the WPI number that the code used. The number tells which cell the code read.
 Run with "pytest -s test/test_wpi_mapping.py" to see the table.
 """
 
-from dataclasses import fields
-
 import pytest
 
 from three_ps_lcca_core.core import standard_keys as c
@@ -18,10 +16,11 @@ from three_ps_lcca_core.core.road_user_cost.value_of_time import main as vot_mai
 from three_ps_lcca_core.core.road_user_cost.vehicle_operation_cost.utils import IRCSP302019TableC1 as tableC1
 from three_ps_lcca_core.core.road_user_cost.vehicle_operation_cost.utils import c_wpi_adjustment
 from three_ps_lcca_core.core.road_user_cost.vehicle_operation_cost.utils.constants import vehicle_type_list
-from three_ps_lcca_core.inputs.wpi import VehicleWPI, WPIBlock, WPIMetaData
+from three_ps_lcca_core.inputs.validate.ruc.india import VEHICLE_TYPES
+from three_ps_lcca_core.inputs.validate.ruc.india import WPI_ITEMS, validate_wpi
 
-FIELDS = [f.name for f in fields(VehicleWPI)]
-VEHICLES = [f.name for f in fields(WPIBlock)]
+FIELDS = list(WPI_ITEMS)
+VEHICLES = list(VEHICLE_TYPES)
 
 
 def cell(field, vehicle):
@@ -29,10 +28,10 @@ def cell(field, vehicle):
     return FIELDS.index(field) * len(VEHICLES) + VEHICLES.index(vehicle) + 1
 
 
-WPI = WPIMetaData.from_dict({
+WPI = validate_wpi({
     "year": 2024,
     "WPI": {v: {f: float(cell(f, v)) for f in FIELDS} for v in VEHICLES},
-}).to_dict()
+})["inputs"]
 
 # Known sharing: the code uses the ordinary bus row for deluxe buses here.
 # VOC has one "buses" type, and it uses the ordinary bus row.

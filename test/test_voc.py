@@ -1029,12 +1029,13 @@ def test_input_rejects_non_bool_free_flow():
     # Checked once, in the input block (before: again in the congestion calculator)
     import copy
     from fixed_inputs.Input import Input
-    from three_ps_lcca_core.inputs.input import InputMetaData
+    from three_ps_lcca_core.inputs.input import validate_input
 
     data = copy.deepcopy(Input)
     data["traffic_and_road_data"]["road_and_detour"]["force_free_flow_off_peak"] = "yes"
-    with pytest.raises(TypeError, match="force_free_flow_off_peak must be True or False"):
-        InputMetaData.from_dict(data)
+    checked = validate_input(data)
+    assert not checked["success"]
+    assert any("force_free_flow_off_peak: must be True or False" in error for error in checked["errors"])
 
 
 # ===========================================================================
