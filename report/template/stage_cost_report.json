@@ -45,12 +45,6 @@
                     "Key": "time_cost_of_loan",
                     "Value": 50.0,
                     "Unit": "Rs"
-                },
-                {
-                    "Param": "Scrap Value per Demolition",
-                    "Key": "total_scrap_value_after_demolition",
-                    "Value": 500,
-                    "Unit": "Rs"
                 }
             ]
         },
@@ -169,8 +163,8 @@
                 }
             ]
         },
-        "loan_and_scrap": {
-            "_notes": "Time cost of loan applies to each construction (initial and reconstruction); scrap value (a credit, entered as >= 0) applies to each demolition. Present Value = Per Event x SPWF of that activity.",
+        "loan_and_end_of_life_routes": {
+            "_notes": "Time cost of loan applies to each construction (initial and reconstruction). Reuse, recycling and dumping (entered as >= 0) apply to each demolition; their carbon cost per event = kgCO2e x carbon cost per kg. Present Value = Per Event x SPWF of that activity.",
             "rows": [
                 {
                     "Stage": "initial_stage",
@@ -190,24 +184,104 @@
                 },
                 {
                     "Stage": "reconstruction",
-                    "Item": "total_scrap_value",
+                    "Item": "reuse_cost",
+                    "Activity": "demolition",
+                    "Per_Event": 15,
+                    "SPWF": 2.0,
+                    "Present_Value": 30.0
+                },
+                {
+                    "Stage": "reconstruction",
+                    "Item": "reuse_carbon_cost",
+                    "Activity": "demolition",
+                    "Per_Event": 2.0,
+                    "SPWF": 2.0,
+                    "Present_Value": 4.0
+                },
+                {
+                    "Stage": "reconstruction",
+                    "Item": "recycling_cost",
                     "Activity": "demolition",
                     "Per_Event": 500,
                     "SPWF": 2.0,
                     "Present_Value": 1000.0
                 },
                 {
+                    "Stage": "reconstruction",
+                    "Item": "recycling_carbon_cost",
+                    "Activity": "demolition",
+                    "Per_Event": 10.0,
+                    "SPWF": 2.0,
+                    "Present_Value": 20.0
+                },
+                {
+                    "Stage": "reconstruction",
+                    "Item": "dumping_cost",
+                    "Activity": "demolition",
+                    "Per_Event": 25,
+                    "SPWF": 2.0,
+                    "Present_Value": 50.0
+                },
+                {
+                    "Stage": "reconstruction",
+                    "Item": "dumping_carbon_cost",
+                    "Activity": "demolition",
+                    "Per_Event": 6.0,
+                    "SPWF": 2.0,
+                    "Present_Value": 12.0
+                },
+                {
                     "Stage": "end_of_life",
-                    "Item": "total_scrap_value",
+                    "Item": "reuse_cost",
+                    "Activity": "final_demolition",
+                    "Per_Event": 15,
+                    "SPWF": 1.0,
+                    "Present_Value": 15.0
+                },
+                {
+                    "Stage": "end_of_life",
+                    "Item": "reuse_carbon_cost",
+                    "Activity": "final_demolition",
+                    "Per_Event": 2.0,
+                    "SPWF": 1.0,
+                    "Present_Value": 2.0
+                },
+                {
+                    "Stage": "end_of_life",
+                    "Item": "recycling_cost",
                     "Activity": "final_demolition",
                     "Per_Event": 500,
                     "SPWF": 1.0,
                     "Present_Value": 500.0
+                },
+                {
+                    "Stage": "end_of_life",
+                    "Item": "recycling_carbon_cost",
+                    "Activity": "final_demolition",
+                    "Per_Event": 10.0,
+                    "SPWF": 1.0,
+                    "Present_Value": 10.0
+                },
+                {
+                    "Stage": "end_of_life",
+                    "Item": "dumping_cost",
+                    "Activity": "final_demolition",
+                    "Per_Event": 25,
+                    "SPWF": 1.0,
+                    "Present_Value": 25.0
+                },
+                {
+                    "Stage": "end_of_life",
+                    "Item": "dumping_carbon_cost",
+                    "Activity": "final_demolition",
+                    "Per_Event": 6.0,
+                    "SPWF": 1.0,
+                    "Present_Value": 6.0
                 }
             ]
         },
         "stages": {
-            "_notes": "Sum of each pillar per stage, as returned by the calculation. Economic = cost and time cost of loan, minus the scrap value; Environmental = material carbon and vehicular emission costs; Social = road user cost. Reconstruction is 0 when there is no reconstruction within the analysis period.",
+            "_notes": "Sum of each pillar per stage, as returned by the calculation, without reuse, recycling and dumping: the caller decides whether to add or subtract those. Economic = cost and time cost of loan; Environmental = material carbon and vehicular emission costs; Social = road user cost. Reconstruction is 0 when there is no reconstruction within the analysis period.",
             "rows": [
                 {
                     "Stage": "initial_stage",
@@ -225,17 +299,17 @@
                 },
                 {
                     "Stage": "reconstruction",
-                    "Economic": 1500.0,
+                    "Economic": 2500.0,
                     "Environmental": 12167.76,
                     "Social": 7304.85,
-                    "Total": 20972.61
+                    "Total": 21972.61
                 },
                 {
                     "Stage": "end_of_life",
-                    "Economic": -300.0,
+                    "Economic": 200.0,
                     "Environmental": 2961.94,
                     "Social": 1826.21,
-                    "Total": 4488.15
+                    "Total": 4988.15
                 }
             ]
         }

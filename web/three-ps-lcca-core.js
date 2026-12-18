@@ -7,12 +7,14 @@
  *   <script defer src="three-ps-lcca-core.js"></script>
  *
  *   await threePsLcca.ready;
- *   const result = threePsLcca.run(input, wpi);   // wpi can be null in global mode
- *   threePsLcca.run(input, wpi, false)            // without result.report
+ *   const output = threePsLcca.run(input, wpi);   // wpi can be null in global mode
+ *   // output = {success, errors, result, warnings}, the same as Python's run_full_lcc_analysis
+ *   threePsLcca.run(input, wpi, true, true)       // with cash_flow and clash detection
  *   const suggestions = threePsLcca.suggestions();
  *   threePsLcca.version                           // for example "1.4.0"
  *
- * run() and suggestions() throw an Error with the engine's message when the input is not valid.
+ * A bad input comes back in output.errors. run() and suggestions() throw an Error only when
+ * the engine cannot be called at all.
  */
 (function () {
   "use strict";
@@ -34,14 +36,10 @@
     "",
     "try:",
     "    import three_ps_lcca_core",
-    "    from three_ps_lcca_core.core.main import run_full_lcc_analysis, get_IRC_standard_suggestions",
-    "",
-    "    def run_analysis(input_data, wpi, report):",
-    "        # The browser has no file system, so never write debug files",
-    "        return run_full_lcc_analysis(input_data, wpi=wpi, debug=False, report=report)",
+    "    from three_ps_lcca_core import run_full_lcc_analysis, get_IRC_standard_suggestions",
     "",
     "    def run_bridge(call_arguments_json):",
-    "        return call_engine(run_analysis, call_arguments_json)",
+    "        return call_engine(run_full_lcc_analysis, call_arguments_json)",
     "",
     "    def suggestions_bridge(call_arguments_json):",
     "        return call_engine(get_IRC_standard_suggestions, call_arguments_json)",
@@ -74,11 +72,10 @@
   const api = {
     ready: ready,
     version: null,
-    run: function (input, wpi, report) {
+    run: function (input, wpi, cashFlow, detectClashes) {
       const wpiOrNull = wpi === undefined ? null : wpi;
-      // Same default as Python: the result has the report pages
-      const withReport = report === undefined ? true : report === true;
-      return callBridge("run", [input, wpiOrNull, withReport]);
+      // Same defaults as Python: no cash_flow, no clash detection
+      return callBridge("run", [input, wpiOrNull, cashFlow === true, detectClashes === true]);
     },
     suggestions: function () {
       return callBridge("suggestions", []);
