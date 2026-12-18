@@ -83,7 +83,7 @@ coverage.xml
 !/report/template/
 
 # Example output
-examples/from_dict/output.txt
+examples/output.txt
 
 # Local agent guidance
 AGENTS.md
@@ -96,3 +96,23 @@ dist-web/
 
 # Local developer notes
 /devnotes
+
+# Old files kept while rewriting; delete at the end
+archive/
+
+# Test venvs, one per Python version
+.venvs/
+
+# Function usage report, map and page made by tools/function_usage.py
+function_usage/
+
+# Old vs new engine results made by tools/compare_with_old_engine.py
+engine_comparison/
+
+# Local developer tools
+/tools/*
+!/tools/render_report_pdf.py
+!/tools/requirements.txt
+
+# Random input results made by tools/random_input_test.py
+random_input_results/

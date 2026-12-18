@@ -6,7 +6,7 @@
 
 [![Release workflow](https://github.com/3psLCCA/3psLCCA-core/actions/workflows/release.yml/badge.svg)](https://github.com/3psLCCA/3psLCCA-core/actions/workflows/release.yml)
 [![Conda](https://img.shields.io/badge/conda-swas02-blue)](https://anaconda.org/channels/swas02)
-[![Python](https://img.shields.io/badge/python-3.12%2B-blue)](pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.8%20to%203.15-blue)](#requirements)
 [![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)](pyproject.toml)
 
 [Installation](#installation) · [Input](#input) · [Python](#use-in-python) · [JavaScript](#use-in-javascript) · [Tests](#run-the-tests)
@@ -39,7 +39,7 @@ pillars: **economic**, **environmental** and **social**.
 
 ## Requirements
 
-- Python 3.12 or later
+- Python 3.8 or later. Tested on 3.8, 3.9, 3.10, 3.11, 3.12, 3.13, 3.14 and 3.15.
 
 ## Installation
 
@@ -137,10 +137,18 @@ The input has two parts:
 ## Use in Python
 
 ```python
-from three_ps_lcca_core.core.main import run_full_lcc_analysis
+from three_ps_lcca_core import run_full_lcc_analysis
 
-results = run_full_lcc_analysis(input_data, wpi=wpi)   # in global mode: wpi=None
+output = run_full_lcc_analysis(input_data, wpi=wpi)   # in global mode: wpi=None
+if output["success"]:
+    results = output["result"]
+else:
+    print(output["errors"])   # every problem in the input, one line each
 ```
+
+It returns `{"success", "errors", "result", "warnings"}`. It does not raise for a bad
+input: `success` is False, `errors` lists every problem and `result` is None.
+`warnings` lists values to check that did not stop the run.
 
 `input_data` and `wpi` can be plain dictionaries or the typed classes of the package
 (`InputMetaData`, `InputGlobalMetaData`, `WPIMetaData`). See [examples/](examples/) for both.
@@ -264,18 +272,23 @@ pip install -e . pytest
 python -m pytest -q
 ```
 
+To check that every Python version gives the same results, make one venv per version in `.venvs/` (see the top of `test/test_python_versions.py`), then run:
+
+```bash
+python test/test_python_versions.py
+```
+
 ## Public API
 
 ### Python
 
 | Name | Import from | What it does |
 |---|---|---|
-| `run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True, debug_dir=".")` | `three_ps_lcca_core.core.main` | Runs the analysis and returns the results |
-| `get_IRC_standard_suggestions()` | `three_ps_lcca_core.core.main` | Returns the IRC standard values for the input form |
+| `run_full_lcc_analysis(input_data, wpi=None, cash_flow=False, detect_clashes=False)` | `three_ps_lcca_core` | Runs the analysis. Returns `{"success", "errors", "result", "warnings"}`: on failure `errors` lists every problem and `result` is None. |
+| `get_IRC_standard_suggestions()` | `three_ps_lcca_core` | Returns the IRC standard values for the input form |
 | `__version__` | `three_ps_lcca_core` | The package version |
-| `InputMetaData` | `three_ps_lcca_core.inputs.input` | Typed input for detailed mode. `from_dict()` and `to_dict()` convert it. |
-| `InputGlobalMetaData` | `three_ps_lcca_core.inputs.input_global` | Typed input for global mode. `from_dict()` and `to_dict()` convert it. |
-| `WPIMetaData` | `three_ps_lcca_core.inputs.wpi` | Typed WPI data. `from_dict()` and `to_dict()` convert it. |
+| `validate_input(data, wpi=None)` | `three_ps_lcca_core.inputs.input` | Checks the input dict (detailed or global), and the WPI in India mode with traffic. Returns `{"success", "errors", "inputs"}`: on failure `errors` lists every problem and `inputs` is None. |
+| `validate_wpi(data)` | `three_ps_lcca_core.inputs.validate.ruc.india` | The same for the WPI data; `inputs` is `{"WPI", "year"}` |
 
 ### JavaScript
 
