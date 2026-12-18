@@ -1,7 +1,8 @@
 # Input Validations
 
 ```python
-run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True, debug_dir=".")
+run_full_lcc_analysis(input_data, wpi=None, cash_flow=False, detect_clashes=False)
+# -> {"success", "errors", "result", "warnings"}
 ```
 
 ## General rules
@@ -9,12 +10,16 @@ run_full_lcc_analysis(input_data, wpi=None, debug=False, report=True, debug_dir=
 | Rule | Result |
 |------|--------|
 | A number field gets a bool, a string, `None`, NaN or infinity | Error |
+| A number is bigger than 1e15 either way (`MAX_NUMBER`): bigger values make the results overflow to infinity | Error |
+| A text field is longer than 100 characters (`MAX_TEXT_LENGTH`) | Error |
 | A bool field gets anything other than `True` or `False` (for example `"yes"` or `1`) | Error |
 | A required key is missing | Error |
 | An unknown key is in a block of values (for example `routine.inspection`, `vehicle_data`, `WPI`) | Error |
 | An unknown key is in a block that holds other blocks (for example the top level, `traffic_and_road_data`, `stage_costs`, `routine`, the top level of `wpi`) | Ignored |
 | An error | The run stops |
 | A warning or a note | The run continues; the message is in the results |
+
+Error messages show the bad value cut to 50 characters (`SHOWN_LENGTH`), so a very long value does not flood the list.
 
 "Number" in the tables below means `int` or `float`. A decimal is accepted also where a whole number is expected (years, days, vehicles, capacity).
 
@@ -49,7 +54,7 @@ In global mode, `traffic_and_road_data` is ignored (warning), and `wpi` is ignor
 | `inflation_rate_percent` | number | % | >= 0 |
 | `interest_rate_percent` | number | % | >= 0 |
 | `investment_ratio` | number | share, 0 to 1 | 0 to 1 |
-| `social_cost_of_carbon_per_tco2e` | number | currency / tCO₂e | >= 0 |
+| `social_cost_of_carbon_per_tco2e` | number | currency / tCO₂e | Any. Can be negative (see 7f) |
 | `construction_period_months` | number | months | >= 0 |
 | `use_global_road_user_calculations` | bool | | `True` or `False` |
 
@@ -221,3 +226,118 @@ Each index is current price ÷ base-year price (no unit).
 | Accident | `fatal`, `major`, `minor` |
 
 For `deluxe_buses`, only `vot_cost`, `fatal`, `major` and `minor` are used. The other indices come from `ordinary_buses`.
+
+## 7. Sign of amounts
+
+Status: the error rules (7a) are in the input code. The warnings (7d and 7f) are not in the code yet.
+
+The engine never adds results into a total LCCA. It returns each amount × PWF, and the app that uses the engine decides whether to add or subtract it. So the engine should not decide the sign either.
+
+**Sign rule, for every field:** positive = a cost or an emission. Negative = a credit, a revenue or a removal of CO₂.
+
+### 7a. Summary of the rules
+
+| Field | Rule | Result when broken |
+|-------|------|--------------------|
+| Construction, inspection, maintenance, repair, replacement and demolition `cost` | >= 0 | Error. A negative value there is almost always a typo |
+| Reuse, scrap and dumping `cost` | Any finite number | None |
+| Every `emissions_in_kgCO2e` and `kgCO2e_per_*` in `initial_stage`, `use_stage` and `end_of_life` | Any finite number | Warning when the value is negative where that is unusual (see 7d) |
+| Vehicle `kgCO2e_per_km` and global `total_emission_kgCO2e` | >= 0 | Error |
+| `social_cost_of_carbon_per_tco2e` | Any finite number | Warning when < 0 (see 7f) |
+| Durations and intervals | Unchanged | |
+
+"Finite number" means not NaN and not infinity. These stay errors everywhere.
+
+### 7b. Reuse, scrap and dumping: cost can be negative or positive
+
+An app may treat reuse and scrap as credits (negative) and dumping as a cost (positive). But that does not always hold. For example, in some projects reuse costs more than it saves, so it becomes a cost (positive). A rule of ">= 0" or "<= 0" would reject one of these cases. So the engine accepts any sign and keeps it. A negative value gets no warning or note: it is often on purpose, so a message would only be noise.
+
+If a demolition contractor pays for the salvaged material, enter that money under scrap, not as a negative demolition cost.
+
+### 7c. Carbon emissions can be negative
+
+Wood, bamboo and other bio-based materials take up CO₂ while they grow. Under biogenic carbon accounting (EN 15804+A2, ISO 21930), this uptake is counted as a negative emission when the material is made. This is not only unprocessed wood: processed timber also stores biogenic carbon; processing only adds fossil emissions on top.
+
+The carbon is counted again as a positive emission when it is released at end of life, for example when the wood is burnt or rots (the "-1/+1" rule). If the wood is reused, the carbon is passed on to the next use instead. Over the whole life the uptake and release almost cancel, unless the wood is reused.
+
+Concrete also takes up a little CO₂ over time (carbonation). Many studies report fossil emissions only; then all values stay >= 0. The engine allows both, and does not force either choice.
+
+Carbon offsets are not negative emissions. EN 15804 and ISO 14067 do not allow offsets inside the inventory. Do not enter them as negative values.
+
+### 7d. Warnings for negative emissions (proposed)
+
+Negative emissions are allowed, but the engine warns when they look like a mistake. A warning does not stop the run.
+
+| Case | Result |
+|------|--------|
+| Negative emission for inspection, maintenance, repair or demolition | Warning: unusual. Legitimate negatives are biogenic uptake, carbonation and module D credits |
+| Construction emission < 0, but no positive emission entered at end of life | Warning: the biogenic uptake (-1) is counted but its release (+1) is not |
+
+### 7e. End of life and module D
+
+The standards (EN 15978, EN 15804+A2, EN 17472) split end of life into stages C1-C4, and report the benefit beyond the bridge's life (module D) on its own line, outside the total. Our routes do not map one to one:
+
+| Our input | Standard modules |
+|-----------|------------------|
+| `demolition` | C1 |
+| `dumping` | C2 + C4 |
+| `scrap` | C2/C3 (processing) + D (credit for avoided new material) |
+| `reuse` | C3 (preparing for reuse) + D (credit) |
+
+**Decision: one emission value per route.** For reuse and scrap, `emissions_in_kgCO2e` is the **net** value: the emissions of the work (transport, sorting, crushing, cutting; usually positive) plus the credit for the new material that is not made (module D; usually negative). For example, scrap steel with 2,000 kg of processing emissions and a 15,000 kg credit is entered as -13,000.
+
+The same holds for `cost`: the net of the work and the money received.
+
+If a study needs module D on its own line, keep the credit out of this value and report it outside the engine.
+
+**Double counting.** If the material's EPD figure for A1-A3 already gives credit for recycled content, adding a scrap or reuse credit counts the same benefit twice. The same happens if module D figures from the EPD are entered and a scrap credit is also entered.
+
+### 7f. Social cost of carbon can be negative
+
+**What a negative value means.** A negative emission is an amount of carbon: CO₂ actually taken out of the air. It describes the bridge. A negative social cost of carbon is a price: money per tonne, as one country sees it. It describes the valuation, not the bridge.
+
+**Why some countries get a negative value.** Country-level studies (Ricke et al., 2018) split the global damage from CO₂ by country. The damage model behind it (Burke et al., 2015) says the economy does best at an average temperature of about 13 °C. In the short-run version of that model, a little warming helps colder countries: longer farming seasons, less heating. So for those countries alone, an extra tonne of CO₂ is a gain, and the price is negative. The global value adds up the damage in every country, and stays strongly positive.
+
+**Checked in the country data** (central 50% value, `djo_richpoor` left out because the app does not offer it):
+
+- 46 of the 170 countries go negative under some settings.
+- Only the short-run damage functions give negatives: BHM RP SR for all 46 countries, BHM SR for 43 of them. BHM LR and BHM RP LR never give a negative value.
+- Negative in every short-run row (52.6% of rows): ARM, AUT, BEL, BGR, BIH, BLR, CAN, CHE, CHL, CZE, DEU, DNK, EST, FIN, GBR, HUN, IRL, ISL, KAZ, KGZ, KOR, LTU, LUX, LVA, MDA, MKD, MNE, MNG, NLD, NOR, POL, ROU, RUS, SRB, SVK, SVN, SWE, UKR. Fewer rows: FRA 46.9%, GEO 44.9%, HRV 28.5%, LSO 27.6%, NZL 26.8%, AFG 22.5%, TJK 18.3%, TUR 6.7%.
+- Most negative central values (per tCO₂): RUS −203.7, CAN −77.6, DEU −30.3, FIN −25.5, GBR −24.0, MNG −22.6, SWE −20.7.
+- Example setting: SSP2, RCP6.0, BHM SR, Estimates, Expected, prtp 2%, η 1.5 gives 40 negative countries, including GBR, DEU, FRA, CAN and RUS.
+- In the 16.7% (Optimistic) column, every one of the 170 countries has a negative value somewhere, including India. So picking that column can give a negative price for any project.
+
+**Why wood turns into a cost.** The engine prices carbon as: carbon cost = tCO₂e × social cost of carbon × PWF. Wood that stores 1 tonne of CO₂ has an emission of −1 t:
+
+| Country | Social cost of carbon | Result | Meaning |
+|---------|-----------------------|--------|---------|
+| India | +86.4 | −1 × +86.4 = −86.4 | Credit |
+| Russia (short-run) | −203.7 | −1 × −203.7 = +203.7 | Cost |
+
+For Russia's short-run value, more CO₂ means warming, which the model counts as a gain. So a tonne removed is a loss, and the wood "costs" money. Physically nothing changed: the wood still removes the same carbon. Only the price flipped sign. With a negative price, every carbon result changes sign: emissions show as savings, and removals show as costs.
+
+**Engine rule.** A negative social cost of carbon is a published value that the app lets users pick, so the engine accepts it. Rejecting it would put a policy choice into the engine, which is the app's job. Accepting it silently is also wrong, because it flips the meaning of every carbon result. So:
+
+| Rule | Result |
+|------|--------|
+| `social_cost_of_carbon_per_tco2e` is not a finite number | Error |
+| `social_cost_of_carbon_per_tco2e` < 0 | Warning: "Social cost of carbon is negative: each tonne of CO₂ is treated as a benefit to the chosen country. Carbon results change sign: emissions show as savings, and carbon stored in wood shows as a cost. Standard appraisal uses a global, positive value. Check that this is intended." |
+
+**Advice for the app (not checked by the engine).**
+
+- Standard appraisal (US EPA, UK Green Book, EU guidance for investment projects) uses a global value or a government's official carbon value. CO₂ does the same damage wherever it is emitted.
+- Default to the global value, at the central 50% value, with a long-run damage function.
+- Offer country values only as a "what if" option, labelled "domestic damage only".
+- Mark the short-run damage functions (BHM SR, BHM RP SR) as "advanced". They are the only source of the negatives.
+- Never show the 16.7% Optimistic value on its own. Either hide it, or show it next to the 50% and 83.3% values as a range.
+- Show the warning above in the app too, not only in the engine results.
+- Ask the user to name the source and year of the value. Published values range from about USD 50 to more than USD 400 per tonne. The examples use 86.40 USD per tonne, which looks like India's own value from Ricke et al.
+
+### 7g. Other points for the docs
+
+- **Tailpipe emissions.** `kgCO2e_per_km` and `total_emission_kgCO2e` are absolute values, so they are >= 0. A difference (detour traffic minus normal traffic) could be negative, but the inputs are not differences.
+- **Units.** kg and tonnes are easily mixed up, which gives a 1000× error. Every emission input is in kg; the social cost of carbon is per tonne.
+- **Discounting carbon.** The engine discounts the money value of carbon (kg / 1000 × social cost of carbon × PWF), not the kg itself. This is a common choice, but some studies leave carbon undiscounted.
+- **Zero vs missing.** 0 means "entered as zero". A missing key is an error, so it is never read as zero.
+
+Please correct me if I am wrong.
