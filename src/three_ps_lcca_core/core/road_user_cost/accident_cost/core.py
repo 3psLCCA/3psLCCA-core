@@ -61,7 +61,7 @@ def accident_cost(traffic_input, wpi, tables=None):
     human_rows = []
 
     for key, weight in severity_dist_percent.items():
-        severity = key.removesuffix("_percent")  # input minor_percent -> table key minor
+        severity = key.replace("_percent", "")  # input minor_percent -> table key minor
         severity_count = total_daily_accidents * weight / 100
         calculated_severity_counts[severity] = severity_count
 

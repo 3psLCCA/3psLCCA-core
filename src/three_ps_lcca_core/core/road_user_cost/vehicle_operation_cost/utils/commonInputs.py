@@ -1,4 +1,4 @@
-from typing import TypedDict, Tuple
+from typing import Optional, TypedDict, Tuple
 from ...carriage_width_info.carriagewayStandards import CarriagewayStandards
 
 class VehicleInput(TypedDict):
@@ -9,7 +9,8 @@ class VehicleInput(TypedDict):
     rs_rise_factor: float
     lane_type: str
     rf_rise_and_fall_factor: float
-    power_weight_ratio_pwr: float | None
+    # Quoted: Brython 3.15 fails on Optional[float] in a TypedDict, and float | None needs Python 3.10
+    power_weight_ratio_pwr: "Optional[float]"
 
 
 def extract_vehicle_inputs(vehicle_input: VehicleInput) -> Tuple[

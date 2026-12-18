@@ -14,7 +14,7 @@ where = ["src"]
 name = "three_ps_lcca_core"
 dynamic = ["version"]   # The version will be determined by setuptools_scm based on git tags.
 dependencies = []
-requires-python = ">= 3.12"
+requires-python = ">= 3.8"
 
 description = "Life cycle cost analysis (LCCA) of bridges: the costs of the initial, use, reconstruction and end-of-life stages, each split into economic, environmental and social pillars."
 

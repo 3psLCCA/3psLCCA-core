@@ -1,7 +1,7 @@
 from .report import table, inputs_rows, vehicle_row, final_rows
 
 
-def calculate_total_carbon_emission(vehicle_data: dict, distance_per_day_km: float, tables=None) -> dict[str, float | str]:
+def calculate_total_carbon_emission(vehicle_data: dict, distance_per_day_km: float, tables=None) -> dict:
     """
     Calculate total carbon emissions (kgCO2e) for all vehicles over a given distance per day.
 
