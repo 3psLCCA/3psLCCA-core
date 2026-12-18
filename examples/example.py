@@ -14,13 +14,14 @@ If True   -> daily_road_user_cost_with_vehicular_emissions must be provided
 """
 
 import json
-from three_ps_lcca_core.core.main import run_full_lcc_analysis, get_IRC_standard_suggestions
+import os
+from three_ps_lcca_core import run_full_lcc_analysis, get_IRC_standard_suggestions
 
 
 # Import user-defined structured inputs
-from Input import Input_instance
-from Input_global import global_input_object
-from wpi import wpi_object
+from Input import Input
+from Input_global import Input_global
+from wpi import wpi
 
 
 # ============================================================
@@ -33,28 +34,29 @@ def execute_analysis(input_data):
     Runs the LCCA analysis using provided input dictionary.
     """
 
-    # The try covers only the analysis, so a print error is not reported as a failed analysis
-    try:
-        # construction costs are inside input_data["construction_costs"]
-        results = run_full_lcc_analysis(input_data, wpi=wpi_object, debug=True)
-    except Exception as e:
-        print("Error during LCC analysis:")
-        print(e)
+    # stage costs are inside input_data: initial_stage, use_stage and end_of_life
+    output = run_full_lcc_analysis(input_data, wpi=wpi)
+    # output = {"success": bool, "errors": [...], "result": {...} or None, "warnings": [...]}
+    print("success:", output["success"])
+    print("warnings:", json.dumps(output["warnings"], indent=2))
+    print("errors:", json.dumps(output["errors"], indent=2))
+
+    if not output["success"]:
         return None
 
     print("LCC analysis completed.")
-    return results
+    return output["result"]
 
 
 # ============================================================
 # 2. MAIN EXECUTION
 # ============================================================
 
-# python examples/from_metadata/example.py
+# python examples/example.py
 if __name__ == "__main__":
 # =======================================================================
     # run file from project root with:
-    # python examples/from_metadata/example.py   (needs the package installed)
+    # python examples/example.py   (needs the package installed)
 # ======================================================================
     print("--------------------------------------------------")
     print("Running 3psLCCA Analysis")
@@ -71,15 +73,17 @@ if __name__ == "__main__":
     # general_parameters["use_global_road_user_calculations"]
     # ----------------------------------------------------------
 
-    results = execute_analysis(Input_instance)
+    results = execute_analysis(Input)
 
     # To use global mode instead, comment above and uncomment:
-    # results = execute_analysis(global_input_object)
-
-    print("\n--- FINAL RESULTS ---")
+    # results = execute_analysis(Input_global)
 
     if results:
-        print(json.dumps(results, indent=2))
+        # Full results go to output.txt next to this file
+        output_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output.txt")
+        with open(output_path, "w", encoding="utf-8") as f:
+            json.dump(results, f, indent=2)
+        print(f"Results written to {output_path}")
     else:
         print("No results generated due to error.")
 

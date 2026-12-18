@@ -1,13 +1,8 @@
 # Examples
 
-Each example runs a full life cycle cost analysis of one bridge.
+`example.py` runs a full life cycle cost analysis of one bridge. The inputs are plain Python dictionaries, and the results go to `output.txt` in this folder.
 
-| Folder | How the input is written |
-|---|---|
-| `from_dict/` | Plain Python dictionaries. The results go to `from_dict/output.txt`. |
-| `from_metadata/` | The typed classes of the package (`InputMetaData`, `WPIMetaData` and others). The results are printed. |
-
-Each folder has the same three inputs:
+The folder has three inputs:
 
 - `Input.py`: the bridge input, with the traffic and road data. The road user cost is calculated from this data.
 - `Input_global.py`: the same bridge, with a daily road user cost that you supply.
@@ -24,8 +19,7 @@ Each folder has the same three inputs:
 2. Run an example. You can run it from any folder:
 
    ```
-   python examples/from_dict/example.py
-   python examples/from_metadata/example.py
+   python examples/example.py
    ```
 
 On Windows, if the console shows a `UnicodeEncodeError`, set `PYTHONIOENCODING=utf-8` first:
@@ -42,4 +36,4 @@ set PYTHONIOENCODING=utf-8          # cmd
 - `False`: `traffic_and_road_data` must be given (`Input.py`).
 - `True`: `daily_road_user_cost_with_vehicular_emissions` must be given (`Input_global.py`).
 
-To use the global input, edit `example.py`. Change `execute_analysis(Input)` to `execute_analysis(Input_global)` (in `from_metadata`, `execute_analysis(global_input_object)`).
+To use the global input, edit `example.py`. Change `execute_analysis(Input)` to `execute_analysis(Input_global)`.

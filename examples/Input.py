@@ -7,15 +7,8 @@ Input = {
         "interest_rate_percent": 7.75,
         "investment_ratio": 0.5,
         "social_cost_of_carbon_per_tco2e": 7666.272,
-        "construction_period_months": 0,  # was 18
+        "construction_period_months": 18,
         "use_global_road_user_calculations": False,
-    },
-    "construction_costs": {
-        "initial_construction": {
-            "cost": 0,  # was 12843979.44
-            "emissions_in_kgCO2e": 0,  # was 269418.42
-        },
-        "total_scrap_value_after_demolition": 0,  # was 2164095.02
     },
     "traffic_and_road_data": {
         "vehicle_data": {
@@ -82,48 +75,64 @@ Input = {
             "force_free_flow_off_peak": True,  # v/c = 1
         },
     },
-    "maintenance_and_stage_parameters": {
-        "stage_costs": {
-            "routine": {
-                "inspection": {
-                    "cost_per_inspection": 12843.98,
-                    "interval_in_years": 1,
-                },
-                "maintenance": {
-                    "cost_per_maintenance": 70641.89,
-                    "kgCO2e_per_maintenance": 1481.80,
-                    "interval_in_years": 5,
-                },
+    "initial_stage": {
+        "construction": {
+            "cost": 12843979.44,
+            "emissions_in_kgCO2e": 269418.42,
+        },
+    },
+    "use_stage": {
+        "routine": {
+            "inspection": {
+                "cost_per_inspection": 12843.98,
+                "interval_in_years": 1,
             },
-            "major": {
-                "inspection": {
-                    "cost_per_inspection": 64219.90,
-                    "interval_in_years": 5,
-                },
-                "repair": {
-                    "cost_per_repair": 1284397.94,
-                    "kgCO2e_per_repair": 1481.80,
-                    "interval_in_years": 60,
-                    "duration_in_months": 3,
-                },
-            },
-            "replacement_of_bearings": {
-                "cost_per_replacement": 584752.44,
-                "interval_in_years": 25,
-                "duration_in_days": 1,
-            },
-            "replacement_of_expansion_joints": {
-                "cost_per_replacement": 584752.43,
-                "interval_in_years": 25,
-                "duration_in_days": 1,
+            "maintenance": {
+                "cost_per_maintenance": 70641.89,
+                "kgCO2e_per_maintenance": 1481.80,
+                "interval_in_years": 5,
             },
         },
-        "end_of_life_stage_costs": {
-            "demolition_and_disposal": {
-                "cost_per_demolition": 0,  # was 1284397.94
-                "kgCO2e_per_demolition": 0,  # was 26941.84
-                "duration_in_months": 0,  # was 1
-            }
+        "major": {
+            "inspection": {
+                "cost_per_inspection": 64219.90,
+                "interval_in_years": 5,
+            },
+            "repair": {
+                "cost_per_repair": 1284397.94,
+                "kgCO2e_per_repair": 1481.80,
+                "interval_in_years": 60,
+                "duration_in_months": 3,
+            },
+        },
+        "replacement_of_bearings": {
+            "cost_per_replacement": 584752.44,
+            "interval_in_years": 25,
+            "duration_in_days": 1,
+        },
+        "replacement_of_expansion_joints": {
+            "cost_per_replacement": 584752.43,
+            "interval_in_years": 25,
+            "duration_in_days": 1,
+        },
+    },
+    "end_of_life": {
+        "demolition": {
+            "cost": 1284397.94,
+            "emissions_in_kgCO2e": 26941.84,
+            "duration_in_months": 1,
+        },
+        "reuse": {
+            "cost": 0.0,
+            "emissions_in_kgCO2e": 0.0,
+        },
+        "scrap": {
+            "cost": 2164095.02,
+            "emissions_in_kgCO2e": 0.0,
+        },
+        "dumping": {
+            "cost": 0.0,
+            "emissions_in_kgCO2e": 0.0,
         },
     },
 }
