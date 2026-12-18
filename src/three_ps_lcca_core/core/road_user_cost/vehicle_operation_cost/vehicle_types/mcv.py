@@ -16,7 +16,7 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
     pwr = vehicle_input["power_weight_ratio_pwr"]
     if pwr == None:
         raise ValueError(
-            "Power to weight ratio (pwr) must be provided for HCV vehicles.")
+            "Power to weight ratio (pwr) must be provided for MCV vehicles.")
 
     if vt == Vehicle:
         # -----------------------------
@@ -48,7 +48,7 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
                                   0.01 * RG + 8.217 * RS - 8.8272 * FL - 13.113 * (pwr))
         if diesel_equation < 0:
             warnings.warn(
-                f"The IRC diesel equation of '{Vehicle}' gives {diesel_equation:.2f} l/1000 km, so it is set to 0 "
+                f"traffic_and_road_data.vehicle_data.{Vehicle}.power_weight_ratio: The IRC diesel equation of '{Vehicle}' gives {diesel_equation:.2f} l/1000 km, so it is set to 0 "
                 "and the fuel cost of this vehicle is 0. Check power_weight_ratio and road_fall_m_per_km.",
                 UserWarning,
                 stacklevel=2,

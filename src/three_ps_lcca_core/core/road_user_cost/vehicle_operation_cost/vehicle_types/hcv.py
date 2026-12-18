@@ -49,7 +49,7 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
                      0.005 * RG + 4.565 * RS - 4.904 * FL - 7.285 * (pwr))
         if diesel_equation < 0:
             warnings.warn(
-                f"The IRC diesel equation of '{Vehicle}' gives {diesel_equation:.2f} l/1000 km, so it is set to 0 "
+                f"traffic_and_road_data.vehicle_data.{Vehicle}.power_weight_ratio: The IRC diesel equation of '{Vehicle}' gives {diesel_equation:.2f} l/1000 km, so it is set to 0 "
                 "and the fuel cost of this vehicle is 0. Check power_weight_ratio and road_fall_m_per_km.",
                 UserWarning,
                 stacklevel=2,

@@ -8,7 +8,7 @@ def nn(x: float, label: str = "unknown", description: str = "") -> float:
     if x < 0:
         desc_line = f" {description}" if description else ""
         warnings.warn(
-            f"WARNING: '{label}' computed as {x:.4f}, which is negative.{desc_line} "
+            f"traffic_and_road_data.road_and_detour: '{label}' computed as {x:.4f}, which is negative.{desc_line} "
             "Check the input parameters for this vehicle type.",
             UserWarning,
             stacklevel=2,
@@ -56,7 +56,7 @@ def build_voc_output(
         # The IRC tyre life equation goes below 0 on very hilly or rough roads
         state = "0" if TL == 0 else f"negative ({TL:.4f})"
         warnings.warn(
-            f"Tyre life for {vt} is {state}, so tyre cost per km cannot be "
+            f"traffic_and_road_data.road_and_detour: Tyre life for {vt} is {state}, so tyre cost per km cannot be "
             "calculated. Setting tyre life and tyre cost to 0.",
             UserWarning,
             stacklevel=2,

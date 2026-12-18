@@ -43,7 +43,7 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
                                   0.001246 * RG + 3.4557 * RS - 1.8454 * FL)
         if diesel_equation < 0:
             warnings.warn(
-                f"The IRC diesel equation of '{Vehicle}' gives {diesel_equation:.2f} l/1000 km, so it is set to 0 "
+                f"traffic_and_road_data.road_and_detour.road_fall_m_per_km: The IRC diesel equation of '{Vehicle}' gives {diesel_equation:.2f} l/1000 km, so it is set to 0 "
                 "and the fuel cost of this vehicle is 0. Check road_fall_m_per_km.",
                 UserWarning,
                 stacklevel=2,
@@ -70,7 +70,7 @@ def compute_voc(vehicle_input: VehicleInput) -> Dict[str, Any]:
         OL_equation: float = 3.3201 + 0.002889 * RF + 0.0008217 * RG - 0.3295 * W
         if OL_equation < 0:
             warnings.warn(
-                f"The IRC other oil equation of '{Vehicle}' gives {OL_equation:.4f} l/1000 km, so it is set to 0 "
+                f"traffic_and_road_data.road_and_detour.carriage_width_in_m: The IRC other oil equation of '{Vehicle}' gives {OL_equation:.4f} l/1000 km, so it is set to 0 "
                 "and the other oil cost of this vehicle is 0. Check carriage_width_in_m.",
                 UserWarning,
                 stacklevel=2,
